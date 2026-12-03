@@ -11,8 +11,8 @@ android {
         applicationId = "com.vpnclient.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "2.2"
+        versionCode = 14
+        versionName = "2.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -33,11 +33,20 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("vline-release.jks")
+            storePassword = System.getenv("VLINE_KEYSTORE_PASS") ?: "VLine@2026!"
+            keyAlias = "vline"
+            keyPassword = System.getenv("VLINE_KEY_PASS") ?: "VLine@2026!"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -21,7 +21,7 @@ class PreferenceManager(context: Context) {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         // Fallback for devices with hardware keystore issues
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }

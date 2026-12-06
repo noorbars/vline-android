@@ -562,18 +562,18 @@ fun LoginScreen(
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                // Referral Code Input (Optional)
+                                // Referral Code Input
                                 OutlinedTextField(
                                     value = uiState.referralCode,
                                     onValueChange = viewModel::onReferralCodeChanged,
                                     modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("کد معرف (اختیاری)") },
-                                    placeholder = { Text("اگر کد معرف دارید وارد کنید", fontSize = 12.sp, color = TextDarkMuted) },
+                                    label = { Text("کد معرف") },
+                                    placeholder = { Text("کد معرف را وارد کنید", fontSize = 12.sp, color = TextDarkSecondary) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Default.CardGiftcard,
                                             contentDescription = null,
-                                            tint = TextDarkMuted
+                                            tint = TextDarkSecondary
                                         )
                                     },
                                     singleLine = true,
@@ -586,7 +586,7 @@ fun LoginScreen(
                                         focusedTextColor = TextDarkPrimary,
                                         unfocusedTextColor = TextDarkPrimary,
                                         focusedLabelColor = PrimaryIndigo,
-                                        unfocusedLabelColor = TextDarkMuted
+                                        unfocusedLabelColor = TextDarkSecondary
                                     ),
                                     keyboardOptions = KeyboardOptions(
                                         keyboardType = KeyboardType.Text,

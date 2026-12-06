@@ -3,6 +3,7 @@ package com.vpnclient.app.ui.theme
 import android.app.Activity
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,8 +15,19 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 
-private val AppColorScheme = lightColorScheme(
-    primary = PrimaryIndigo,
+private val DarkColorScheme = darkColorScheme(
+    primary = PrimaryBlue,
+    secondary = AccentGreen,
+    background = GlassDarkBg,
+    surface = GlassDarkCard,
+    onPrimary = TextLightPrimary,
+    onSecondary = TextLightPrimary,
+    onBackground = TextLightPrimary,
+    onSurface = TextLightPrimary
+)
+
+private val LightColorScheme = lightColorScheme(
+    primary = PrimaryBlue,
     secondary = AccentGreen,
     background = BackgroundLight,
     surface = SurfaceCardLight,
@@ -27,31 +39,33 @@ private val AppColorScheme = lightColorScheme(
 
 @Composable
 fun VpnClientTheme(
+    isDarkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val appColors = LightAppColors
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window
             window?.let {
-                it.statusBarColor = BackgroundLight.toArgb()
-                it.navigationBarColor = BackgroundLight.toArgb()
-                WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = true
-                WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = true
+                it.statusBarColor = appColors.background.toArgb()
+                it.navigationBarColor = appColors.background.toArgb()
+                WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !isDarkTheme
+                WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = !isDarkTheme
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = AppColorScheme,
+        colorScheme = if (isDarkTheme) DarkColorScheme else LightColorScheme,
         typography = Typography
     ) {
-        // Enforce RTL Persian layout direction and Vazirmatn font across the entire app
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalAppColors provides appColors,
             LocalTextStyle provides TextStyle(
                 fontFamily = VazirmatnFontFamily,
-                color = TextDarkPrimary
+                color = appColors.textPrimary
             )
         ) {
             content()

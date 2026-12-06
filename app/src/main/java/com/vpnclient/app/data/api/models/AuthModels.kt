@@ -77,10 +77,20 @@ data class RenewInfoResponse(
 
 data class RenewInfoData(
     @SerializedName("plans") val plans: List<RenewalPlanDto>,
+    @SerializedName("traffic_packs") val trafficPacks: List<TrafficPackDto>? = null,
+    @SerializedName("ref_code") val refCode: String? = null,
     @SerializedName("card_info") val cardInfo: CardInfoDto,
     @SerializedName("wallet_balance") val walletBalance: Long,
     @SerializedName("subscription") val subscription: SubscriptionStatusDto,
     @SerializedName("pending_order") val pendingOrder: PendingOrderDto?
+)
+
+data class TrafficPackDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("title") val title: String,
+    @SerializedName("traffic_gb") val trafficGb: Int,
+    @SerializedName("price") val price: Long,
+    @SerializedName("tag") val tag: String? = null
 )
 
 data class RenewalPlanDto(
@@ -102,6 +112,7 @@ data class CardInfoDto(
 data class SubscriptionStatusDto(
     @SerializedName("username") val username: String,
     @SerializedName("email") val email: String? = null,
+    @SerializedName("ref_code") val refCode: String? = null,
     @SerializedName("title") val title: String?,
     @SerializedName("expire_date") val expireDate: String?,
     @SerializedName("is_active") val isActive: Boolean,
@@ -125,7 +136,8 @@ data class OrderRenewRequest(
     @SerializedName("receipt_base64") val receiptBase64: String? = null,
     @SerializedName("note") val note: String? = null,
     @SerializedName("coupon_code") val couponCode: String? = null,
-    @SerializedName("use_wallet") val useWallet: Boolean = false
+    @SerializedName("use_wallet") val useWallet: Boolean = false,
+    @SerializedName("type") val type: String? = null
 )
 
 data class CouponValidateRequest(

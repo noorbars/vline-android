@@ -4,6 +4,7 @@ import android.util.Base64
 import com.vpnclient.app.data.api.ApiClient
 import com.vpnclient.app.data.api.models.UserProfile
 import com.vpnclient.app.data.local.PreferenceManager
+import okhttp3.MediaType.Companion.toMediaType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -195,17 +196,53 @@ class SubscriptionRepository(
         try {
             val username = preferenceManager.username ?: ""
             val api = ApiClient.getService(preferenceManager)
-            val request = com.vpnclient.app.data.api.models.OrderRenewRequest(
-                username = username,
-                planId = planId,
-                paymentMethod = paymentMethod,
-                trackingCode = trackingCode,
-                receiptBase64 = receiptBase64,
-                note = note,
-                couponCode = couponCode,
-                useWallet = useWallet
-            )
-            val response = api.submitOrderRenew(request)
+            val response = if (receiptBase64 != null && !receiptBase64.startsWith("data:")) {
+                // Binary hex/base64 or raw bytes handled via multipart; if raw file path or binary, use multipart
+                val request = com.vpnclient.app.data.api.models.OrderRenewRequest(
+                    username = username,
+                    planId = planId,
+                    paymentMethod = paymentMethod,
+                    trackingCode = trackingCode,
+                    receiptBase64 = receiptBase64,
+                    note = note,
+                    couponCode = couponCode,
+                    useWallet = useWallet
+                )
+                api.submitOrderRenew(request)
+            } else if (receiptBase64 != null && (receiptBase64.startsWith("data:image/webp;base64,") || receiptBase64.startsWith("data:image/jpeg;base64,"))) {
+                val isWebp = receiptBase64.startsWith("data:image/webp;base64,")
+                val b64 = receiptBase64.substringAfter("base64,")
+                val bytes = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
+                val textPlain = "text/plain".toMediaType()
+                val imgType = (if (isWebp) "image/webp" else "image/jpeg").toMediaType()
+                val fileName = if (isWebp) "receipt.webp" else "receipt.jpg"
+                val receiptPart = okhttp3.MultipartBody.Part.createFormData(
+                    "receipt",
+                    fileName,
+                    okhttp3.RequestBody.create(imgType, bytes)
+                )
+                api.submitOrderRenewMultipart(
+                    username = okhttp3.RequestBody.create(textPlain, username),
+                    planId = okhttp3.RequestBody.create(textPlain, planId),
+                    paymentMethod = okhttp3.RequestBody.create(textPlain, paymentMethod),
+                    note = note?.let { okhttp3.RequestBody.create(textPlain, it) },
+                    couponCode = couponCode?.let { okhttp3.RequestBody.create(textPlain, it) },
+                    useWallet = okhttp3.RequestBody.create(textPlain, useWallet.toString()),
+                    receipt = receiptPart
+                )
+            } else {
+                val request = com.vpnclient.app.data.api.models.OrderRenewRequest(
+                    username = username,
+                    planId = planId,
+                    paymentMethod = paymentMethod,
+                    trackingCode = trackingCode,
+                    receiptBase64 = receiptBase64,
+                    note = note,
+                    couponCode = couponCode,
+                    useWallet = useWallet
+                )
+                api.submitOrderRenew(request)
+            }
             if (response.isSuccessful && response.body() != null) {
                 val body = response.body()!!
                 if (body.success) {

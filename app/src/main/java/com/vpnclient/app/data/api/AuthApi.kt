@@ -16,11 +16,15 @@ import com.vpnclient.app.data.api.models.RenewInfoResponse
 import com.vpnclient.app.data.api.models.RenewalRequest
 import com.vpnclient.app.data.api.models.RenewalResponse
 import com.vpnclient.app.data.api.models.WorkerLoginResponse
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Query
 import retrofit2.http.Url
 
@@ -52,6 +56,18 @@ interface AuthApi {
 
     @POST("api/orders/renew")
     suspend fun submitOrderRenew(@Body request: OrderRenewRequest): Response<OrderRenewResponse>
+
+    @Multipart
+    @POST("api/orders/renew")
+    suspend fun submitOrderRenewMultipart(
+        @Part("username") username: RequestBody,
+        @Part("plan_id") planId: RequestBody,
+        @Part("payment_method") paymentMethod: RequestBody,
+        @Part("note") note: RequestBody?,
+        @Part("coupon_code") couponCode: RequestBody?,
+        @Part("use_wallet") useWallet: RequestBody,
+        @Part receipt: MultipartBody.Part?
+    ): Response<OrderRenewResponse>
 
     @GET("api/orders/status")
     suspend fun getOrderStatus(

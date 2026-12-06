@@ -1,37 +1,37 @@
 package com.vpnclient.app.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.vpnclient.app.R
 import com.vpnclient.app.ui.theme.AccentAmber
 import com.vpnclient.app.ui.theme.AccentGreen
-import com.vpnclient.app.ui.theme.AccentGreenGlow
-import com.vpnclient.app.ui.theme.HeroCardBorder
-import com.vpnclient.app.ui.theme.HeroCardSurface
 import com.vpnclient.app.ui.theme.RingCoral
+import com.vpnclient.app.ui.theme.RingPurple
 import com.vpnclient.app.vpn.service.VpnState
 
 @Composable
@@ -43,8 +43,8 @@ fun PulsingConnectButton(
     val infiniteTransition = rememberInfiniteTransition(label = "pulse_transition")
 
     val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.25f,
+        initialValue = 0.96f,
+        targetValue = 1.10f,
         animationSpec = infiniteRepeatable(
             animation = tween(1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -52,71 +52,87 @@ fun PulsingConnectButton(
         label = "pulse_scale"
     )
 
+    val orbitAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orbit_angle"
+    )
+
     val isConnected = vpnState is VpnState.Connected
     val isConnecting = vpnState is VpnState.Connecting
 
-    val mainColor = when {
-        isConnected -> AccentGreen
-        isConnecting -> AccentAmber
-        else -> HeroCardBorder
-    }
-
-    val glowColor = when {
-        isConnected -> AccentGreenGlow
-        isConnecting -> Color(0x33F59E0B)
-        else -> Color.Transparent
-    }
-
     Box(
-        modifier = modifier.size(190.dp),
+        modifier = modifier.size(184.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Outer pulsing ring when connected or connecting
-        if (isConnected || isConnecting) {
-            Box(
-                modifier = Modifier
-                    .size(175.dp)
-                    .scale(pulseScale)
-                    .clip(CircleShape)
-                    .background(glowColor)
+        // 1. Strong, clearly visible Neon Corona Glow behind the circular logo
+        val glowColors = when {
+            isConnected -> listOf(
+                AccentGreen.copy(alpha = 0.85f),
+                AccentGreen.copy(alpha = 0.40f),
+                Color.Transparent
+            )
+            isConnecting -> listOf(
+                RingCoral.copy(alpha = 0.70f),
+                AccentAmber.copy(alpha = 0.30f),
+                Color.Transparent
+            )
+            else -> listOf(
+                RingPurple.copy(alpha = 0.50f),
+                RingCoral.copy(alpha = 0.22f),
+                Color.Transparent
             )
         }
 
-        // Inner main button (Deep obsidian with subtle border matching hero card in image)
-        Box(
+        Canvas(
             modifier = Modifier
-                .size(140.dp)
+                .size(180.dp)
+                .scale(if (isConnected || isConnecting) pulseScale else 1f)
+        ) {
+            drawCircle(
+                brush = Brush.radialGradient(colors = glowColors)
+            )
+        }
+
+        // 2. Hidden, Orbiting "Eclipse-like" Edge Glow During Connection
+        // Completely obscured behind the circular logo (Moon blocking the Sun),
+        // only the concentrated flare & trailing soft glow bleed out from the rim.
+        if (isConnecting) {
+            Box(
+                modifier = Modifier
+                    .size(144.dp)
+                    .rotate(orbitAngle)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.sweepGradient(
+                            0.00f to Color.Transparent,
+                            0.65f to Color.Transparent,
+                            0.82f to RingCoral.copy(alpha = 0.45f),
+                            0.91f to AccentAmber.copy(alpha = 0.95f),
+                            0.95f to Color.White.copy(alpha = 0.95f),
+                            0.98f to RingCoral.copy(alpha = 0.65f),
+                            1.00f to Color.Transparent
+                        )
+                    )
+            )
+        }
+
+        // 3. Clean Circular App Logo directly on transparent background (no square container)
+        Image(
+            painter = painterResource(id = R.drawable.ic_vline_logo),
+            contentDescription = "اتصال",
+            modifier = Modifier
+                .size(122.dp)
                 .clip(CircleShape)
-                .background(HeroCardSurface)
-                .border(2.dp, if (isConnected) AccentGreen else if (isConnecting) AccentAmber else HeroCardBorder, CircleShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onClick
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isConnecting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(136.dp),
-                    color = AccentAmber,
-                    strokeWidth = 3.dp
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(132.dp)
-                        .clip(CircleShape)
-                        .background(if (isConnected) mainColor.copy(alpha = 0.15f) else Color.Transparent)
-                )
-            }
-
-            Icon(
-                imageVector = Icons.Default.PowerSettingsNew,
-                contentDescription = "اتصال",
-                tint = if (isConnected) AccentGreen else if (isConnecting) AccentAmber else Color.White,
-                modifier = Modifier.size(54.dp)
-            )
-        }
+        )
     }
 }

@@ -20,9 +20,10 @@ object ApiClient {
             }
 
             val okHttpClient = OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
-                .writeTimeout(20, TimeUnit.SECONDS)
+                .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
+                .connectTimeout(12, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
                 .addInterceptor(AuthInterceptor(preferenceManager))
                 .addInterceptor(loggingInterceptor)
                 .build()

@@ -131,11 +131,31 @@ class XrayVpnService : VpnService() {
                         Log.w(TAG, "IPv6 route warning", e)
                     }
 
-                    // Exclude client app to prevent routing loops
+                    // Split Tunneling: Inclusion or Exclusion mode
                     try {
-                        builder.addDisallowedApplication(packageName)
+                        val prefs = app.preferenceManager
+                        com.vpnclient.app.data.local.SplitTunnelingHelper.initDefaultBypassAppsIfNeeded(this@XrayVpnService, prefs)
+                        val selectedApps = prefs.disallowedApps
+                        if (prefs.isSplitTunnelInclusion && selectedApps.isNotEmpty()) {
+                            for (allowedPkg in selectedApps) {
+                                if (allowedPkg != packageName) {
+                                    try {
+                                        builder.addAllowedApplication(allowedPkg)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }
+                        } else {
+                            builder.addDisallowedApplication(packageName)
+                            for (bypassPkg in selectedApps) {
+                                try {
+                                    builder.addDisallowedApplication(bypassPkg)
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
                     } catch (e: Exception) {
-                        Log.w(TAG, "addDisallowedApplication warning", e)
+                        Log.w(TAG, "Split tunneling warning", e)
                     }
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -243,8 +263,10 @@ class XrayVpnService : VpnService() {
                 val realDelay = initialRealDelay ?: RealDelayProbe.testRealDelay(httpPort = HTTP_PORT, timeoutMs = 2500L)
 
                 val details = buildConnectionDetails(finalConfig, finalCategory, realDelay, ping, isTesting = false)
+                app.preferenceManager.vpnConnectedAtMs = System.currentTimeMillis()
                 _vpnState.value = VpnState.Connected(details)
                 updateNotification("متصل هستی (${details.protocol})")
+                com.vpnclient.app.data.local.GeoUpdateWorker.scheduleWhenConnected(this@XrayVpnService)
                 Log.i(TAG, "VPN Connected: ${details.protocol} | Ping: ${ping}ms | RealDelay: ${realDelay}ms")
 
             } catch (e: Exception) {

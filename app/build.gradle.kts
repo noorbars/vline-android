@@ -11,8 +11,8 @@ android {
         applicationId = "ir.eltpro.vline"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.5"
+        versionCode = 17
+        versionName = "2.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -114,6 +114,7 @@ dependencies {
     // Networking & Serialization
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.gson)

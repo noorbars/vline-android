@@ -43,5 +43,8 @@ data class DashboardUiState(
     val appUpdateInfo: AppUpdateInfo? = null,
     val updateErrorMessage: String? = null,
     val downloadProgress: Int = -1,
-    val downloadedApkFile: File? = null
+    val downloadedApkFile: File? = null,
+    val isDarkTheme: Boolean = true,
+    val refCode: String? = null,
+    val hasUpdateBanner: Boolean = false
 )

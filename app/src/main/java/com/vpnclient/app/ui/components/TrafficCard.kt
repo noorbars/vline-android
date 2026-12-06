@@ -58,23 +58,25 @@ fun TrafficCard(
     userProfile: UserProfile?,
     modifier: Modifier = Modifier
 ) {
-    val remainingDays = userProfile?.remainingDays ?: 0L
-    val remainingFormatted = userProfile?.formattedRemainingTraffic() ?: "در حال دریافت..."
-    val trafficPercent = userProfile?.trafficPercentRemaining ?: 100
-    val daysPercent = userProfile?.daysPercentRemaining ?: 100
+    val colors = com.vpnclient.app.ui.theme.LocalAppColors.current
+    val hasActiveSub = userProfile != null && (userProfile.expireTimestamp > 0L || userProfile.trafficLimitBytes > 0L)
+    val remainingDays = if (hasActiveSub) (userProfile?.remainingDays ?: 0L) else 0L
+    val remainingFormatted = if (hasActiveSub) (userProfile?.formattedRemainingTraffic() ?: "۰ گیگابایت") else "۰ گیگابایت"
+    val trafficPercent = if (hasActiveSub) (userProfile?.trafficPercentRemaining ?: 100) else 0
+    val daysPercent = if (hasActiveSub) (userProfile?.daysPercentRemaining ?: 100) else 0
 
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. کارت حجم باقیمانده (Circular Traffic Meter Card)
+        // 1. کارت حجم باقیمانده (Soft Pastel Orange Liquid Glass Card)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x0F000000))
                 .clip(RoundedCornerShape(20.dp))
-                .background(SurfaceCardLight)
-                .border(1.dp, SurfaceCardBorder, RoundedCornerShape(20.dp))
+                .background(Color(0xE6FFF5F0))
+                .border(1.dp, Color(0xFFFFDFD1), RoundedCornerShape(20.dp))
                 .padding(14.dp)
         ) {
             Column(
@@ -95,7 +97,7 @@ fun TrafficCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "حجم باقیمانده",
-                        color = TextDarkSecondary,
+                        color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -109,8 +111,8 @@ fun TrafficCard(
                 CircularMetricRing(
                     percentage = trafficPercent,
                     gradientColors = listOf(RingCoral, RingAmber),
-                    trackColor = Color(0xFFF1F5F9),
-                    subLabel = "باقیمانده"
+                    trackColor = colors.trackBg,
+                    subLabel = if (hasActiveSub) "باقیمانده" else "بدون اشتراک"
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -118,7 +120,7 @@ fun TrafficCard(
                 // Detailed text
                 Text(
                     text = PersianDigits.convert(remainingFormatted),
-                    color = TextDarkPrimary,
+                    color = colors.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -134,8 +136,8 @@ fun TrafficCard(
                 .weight(1f)
                 .shadow(2.dp, RoundedCornerShape(20.dp), spotColor = Color(0x0F000000))
                 .clip(RoundedCornerShape(20.dp))
-                .background(SurfaceCardPurple)
-                .border(1.dp, BorderPurple, RoundedCornerShape(20.dp))
+                .background(colors.purpleCard)
+                .border(1.dp, colors.purpleBorder, RoundedCornerShape(20.dp))
                 .padding(14.dp)
         ) {
             Column(
@@ -143,6 +145,7 @@ fun TrafficCard(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Header Row
+                val purpleTitleColor = if (colors.isDark) RingPurple else RingPurpleDeep
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -150,13 +153,13 @@ fun TrafficCard(
                     Icon(
                         imageVector = Icons.Default.CalendarToday,
                         contentDescription = null,
-                        tint = RingPurpleDeep,
+                        tint = purpleTitleColor,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "زمان باقیمانده",
-                        color = RingPurpleDeep,
+                        color = purpleTitleColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -170,21 +173,23 @@ fun TrafficCard(
                 CircularMetricRing(
                     percentage = daysPercent,
                     gradientColors = listOf(RingPurple, RingPurpleDeep),
-                    trackColor = Color(0xFFE9E4F7),
-                    subLabel = "اعتبار"
+                    trackColor = if (colors.isDark) colors.trackBg else Color(0xFFE9E4F7),
+                    subLabel = if (hasActiveSub) "اعتبار" else "بدون اشتراک"
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Detailed text
-                val daysText = if (remainingDays >= 0) {
+                val daysText = if (!hasActiveSub) {
+                    "۰ روز"
+                } else if (remainingDays >= 0) {
                     "${PersianDigits.convert(remainingDays)} روز"
                 } else {
                     "نامحدود"
                 }
                 Text(
                     text = daysText,
-                    color = RingPurpleDeep,
+                    color = if (colors.isDark) colors.textPrimary else RingPurpleDeep,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,

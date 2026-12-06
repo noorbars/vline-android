@@ -42,15 +42,18 @@ class MainActivity : ComponentActivity() {
         subscriptionRepository = SubscriptionRepository(app.preferenceManager, authRepository)
 
         setContent {
-            VpnClientTheme {
+            val isDark = app.preferenceManager.isDarkTheme
+            var darkThemeState by remember { mutableStateOf(isDark) }
+            VpnClientTheme(isDarkTheme = darkThemeState) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = BackgroundDark
+                    color = com.vpnclient.app.ui.theme.LocalAppColors.current.background
                 ) {
                     VpnAppContent(
                         activity = this,
                         authRepository = authRepository,
-                        subscriptionRepository = subscriptionRepository
+                        subscriptionRepository = subscriptionRepository,
+                        onThemeChanged = { darkThemeState = it }
                     )
                 }
             }
@@ -62,7 +65,8 @@ class MainActivity : ComponentActivity() {
 fun VpnAppContent(
     activity: Activity,
     authRepository: AuthRepository,
-    subscriptionRepository: SubscriptionRepository
+    subscriptionRepository: SubscriptionRepository,
+    onThemeChanged: (Boolean) -> Unit = {}
 ) {
     var isLoggedIn by remember { mutableStateOf(authRepository.isLoggedIn()) }
 
@@ -113,7 +117,8 @@ fun VpnAppContent(
             },
             onLoggedOut = {
                 isLoggedIn = false
-            }
+            },
+            onThemeChanged = onThemeChanged
         )
     }
 }

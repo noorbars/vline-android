@@ -193,7 +193,7 @@ class DashboardViewModel(
                 if (info?.hasUpdate == true) {
                     _uiState.update {
                         it.copy(
-                            isUpdateSheetVisible = true,
+                            hasUpdateBanner = true,
                             isCheckingUpdate = false,
                             appUpdateInfo = info,
                             updateErrorMessage = null
@@ -202,6 +202,13 @@ class DashboardViewModel(
                 }
             }
         }
+    }
+
+    fun toggleTheme(onThemeChanged: (Boolean) -> Unit) {
+        val next = !_uiState.value.isDarkTheme
+        preferenceManager.isDarkTheme = next
+        _uiState.update { it.copy(isDarkTheme = next) }
+        onThemeChanged(next)
     }
 
     fun checkForUpdate(context: Context) {
@@ -381,11 +388,16 @@ class DashboardViewModel(
             val result = subscriptionRepository.getRenewInfo()
             if (result.isSuccess) {
                 val data = result.getOrNull()
+                val resolvedRef = data?.refCode ?: data?.subscription?.refCode
+                if (!resolvedRef.isNullOrBlank()) {
+                    preferenceManager.refCode = resolvedRef
+                }
                 _uiState.update {
                     it.copy(
                         isLoadingRenewInfo = false,
                         renewInfoData = data,
                         renewInfoError = null,
+                        refCode = resolvedRef ?: preferenceManager.refCode ?: it.refCode,
                         submittedOrderId = data?.pendingOrder?.orderId,
                         submittedOrderNumber = data?.pendingOrder?.orderNumber,
                         username = authRepository.getCachedUsername()

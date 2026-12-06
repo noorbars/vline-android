@@ -6,11 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,11 +26,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,235 +41,430 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.vpnclient.app.R
+import com.vpnclient.app.VpnApplication
 import com.vpnclient.app.ui.components.PersianDigits
 import com.vpnclient.app.ui.components.PulsingConnectButton
 import com.vpnclient.app.ui.components.TrafficCard
 import com.vpnclient.app.ui.theme.AccentAmber
 import com.vpnclient.app.ui.theme.AccentGreen
 import com.vpnclient.app.ui.theme.AccentRed
-import com.vpnclient.app.ui.theme.BackgroundDark
-import com.vpnclient.app.ui.theme.CardBorder
-import com.vpnclient.app.ui.theme.HeroCardBorder
-import com.vpnclient.app.ui.theme.HeroCardDark
-import com.vpnclient.app.ui.theme.HeroCardSurface
+import com.vpnclient.app.ui.theme.LocalAppColors
 import com.vpnclient.app.ui.theme.PrimaryBlue
-import com.vpnclient.app.ui.theme.SurfaceDark
-import com.vpnclient.app.ui.theme.TextLightPrimary
-import com.vpnclient.app.ui.theme.TextLightSecondary
-import com.vpnclient.app.ui.theme.TextMuted
-import com.vpnclient.app.ui.theme.TextPrimary
-import com.vpnclient.app.ui.theme.TextSecondary
 import com.vpnclient.app.vpn.service.VpnState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
     onPermissionRequired: () -> Unit,
     onLoggedOut: () -> Unit,
+    onThemeChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val colors = LocalAppColors.current
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+
+    var showSplitTunnelingSheet by remember { mutableStateOf(false) }
+    var showTechDetailsDialog by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    var showReferralDialog by remember { mutableStateOf(false) }
 
     val versionName = remember(context) {
         try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1"
+            pInfo.versionName ?: "2.6"
         } catch (e: Exception) {
-            "1.1"
+            "2.6"
         }
     }
 
     LaunchedEffect(Unit) {
         viewModel.silentCheckForUpdate(context)
+        if (uiState.refCode.isNullOrBlank()) {
+            viewModel.loadRenewInfo()
+        }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BackgroundDark)
-            .padding(horizontal = 22.dp, vertical = 16.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Top Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    // Live connection timer
+    val appPrefs = remember { (context.applicationContext as VpnApplication).preferenceManager }
+    var elapsedSeconds by remember { mutableLongStateOf(0L) }
+    val isConnected = uiState.vpnState is VpnState.Connected
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            val startMs = appPrefs.vpnConnectedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+            while (true) {
+                elapsedSeconds = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L)
+                delay(1000L)
+            }
+        } else {
+            elapsedSeconds = 0L
+        }
+    }
+
+    val shortUserLabel = remember(uiState.username, uiState.renewInfoData) {
+        val subUser = uiState.renewInfoData?.subscription?.username?.takeIf { it.isNotBlank() && !it.contains("@") }
+        val raw = subUser ?: uiState.username.trim()
+        if (raw.contains("@")) raw.substringBefore("@") else raw.ifBlank { "کاربر وی‌لاین" }
+    }
+
+    val effectiveRefCode = uiState.refCode?.takeIf { it.isNotBlank() }
+        ?: uiState.renewInfoData?.refCode?.takeIf { it.isNotBlank() }
+        ?: appPrefs.refCode?.takeIf { it.isNotBlank() }
+        ?: "در حال دریافت..."
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = Color.White,
+                modifier = Modifier.width(300.dp)
             ) {
-                // User Badge
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SurfaceDark)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp)
                 ) {
-                    Box(
+                    // Drawer Header: Account Info
+                    Row(
                         modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(AccentGreen)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = uiState.username.ifBlank { "کاربر وی‌لاین" },
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
-                // Action Buttons (Support, Refresh & Logout)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { viewModel.setSupportSheetVisible(true) }) {
-                        Icon(
-                            imageVector = Icons.Default.SupportAgent,
-                            contentDescription = "پشتیبانی",
-                            tint = TextSecondary
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { viewModel.refreshData() },
-                        enabled = !uiState.isRefreshing
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.surfaceElevated)
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (uiState.isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = PrimaryBlue,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(PrimaryBlue.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "بروزرسانی",
-                                tint = TextSecondary
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = PrimaryBlue,
+                                modifier = Modifier.size(22.dp)
                             )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = shortUserLabel,
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = uiState.username.ifBlank { "—" },
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("کد معرف", effectiveRefCode))
+                                        Toast.makeText(context, "کد معرف کپی شد: $effectiveRefCode", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "کد معرف: $effectiveRefCode",
+                                    color = PrimaryBlue,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "کپی کد معرف",
+                                    tint = PrimaryBlue,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
                         }
                     }
 
-                    IconButton(
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 1. Split Tunneling
+                    DrawerMenuItem(
+                        icon = Icons.Default.Apps,
+                        title = "مدیریت اپ‌های بدون فیلترشکن",
+                        subtitle = "عبور مستقیم اپ‌های بانکی و ایرانی",
                         onClick = {
-                            viewModel.logout(context)
-                            onLoggedOut()
+                            scope.launch { drawerState.close() }
+                            showSplitTunnelingSheet = true
                         }
+                    )
+
+                    // 2. Technical Details & Speed Test
+                    DrawerMenuItem(
+                        icon = Icons.Default.Speed,
+                        title = "جزئیات فنی و تست سرعت",
+                        subtitle = "Ping، تاخیر واقعی و آدرس سرور",
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            showTechDetailsDialog = true
+                        }
+                    )
+
+                    // 3. Support
+                    DrawerMenuItem(
+                        icon = Icons.Default.SupportAgent,
+                        title = "پشتیبانی آنلاین",
+                        subtitle = "ارتباط مستقیم با تیم پشتیبانی",
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            viewModel.setSupportSheetVisible(true)
+                        }
+                    )
+
+                    // 5. Update & Version
+                    DrawerMenuItem(
+                        icon = Icons.Default.SystemUpdateAlt,
+                        title = "بروزرسانی و نسخه برنامه",
+                        subtitle = "نسخه فعلی: ${PersianDigits.convert(versionName)}" +
+                            if (uiState.hasUpdateBanner) " (نسخه جدید موجود است)" else "",
+                        badgeColor = if (uiState.hasUpdateBanner) AccentGreen else null,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            viewModel.checkForUpdate(context)
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
+                    HorizontalDivider(color = colors.cardBorder, modifier = Modifier.padding(vertical = 12.dp))
+
+                    // 6. Logout with confirmation
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AccentRed.copy(alpha = 0.1f))
+                            .clickable {
+                                scope.launch { drawerState.close() }
+                                showLogoutDialog = true
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "خروج",
-                            tint = AccentRed.copy(alpha = 0.8f)
+                            contentDescription = null,
+                            tint = AccentRed,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "خروج از حساب کاربری",
+                            color = AccentRed,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Hero Obsidian Card: Connect Button, Status & Route/Location Selectors (Matching top card in reference image)
-            Box(
+        }
+    ) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+        ) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(4.dp, RoundedCornerShape(26.dp), spotColor = Color(0x22000000))
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(HeroCardDark)
-                    .border(1.dp, HeroCardBorder, RoundedCornerShape(26.dp))
-                    .padding(vertical = 20.dp, horizontal = 16.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
+                // 1. Compact Header (RTL: Hamburger Menu on Right, Status Pill + Short Name)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Animated Pulsing Connect Button
-                    PulsingConnectButton(
-                        vpnState = uiState.vpnState,
-                        onClick = {
-                            viewModel.toggleConnection(context, onPermissionRequired)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { scope.launch { drawerState.open() } },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(colors.card)
+                                .border(1.dp, colors.cardBorder, CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "منو",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Connection Status Text
-                    val statusText = when (uiState.vpnState) {
-                        is VpnState.Connected -> "متصل هستی"
-                        is VpnState.Connecting -> "در حال اتصال…"
-                        is VpnState.Disconnected -> "اتصال برقرار نیست"
-                        is VpnState.Error -> (uiState.vpnState as VpnState.Error).message
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = shortUserLabel,
+                            color = colors.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
-                    val statusColor = when (uiState.vpnState) {
-                        is VpnState.Connected -> AccentGreen
-                        is VpnState.Connecting -> AccentAmber
-                        is VpnState.Disconnected -> TextLightSecondary
-                        is VpnState.Error -> AccentRed
+                    // Small Connection Status Capsule
+                    val pillColor = if (isConnected) AccentGreen else colors.textMuted
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(pillColor.copy(alpha = 0.14f))
+                            .border(1.dp, pillColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(pillColor)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isConnected) "متصل" else "قطع",
+                            color = pillColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
+                }
 
-                    Text(
-                        text = statusText,
-                        color = statusColor,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Selector Pills: Route (مسیر اتصال) & Location (لوکیشن / سرور)
+                // Non-blocking Slim Update Banner
+                AnimatedVisibility(visible = uiState.hasUpdateBanner && uiState.appUpdateInfo != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp),
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(PrimaryBlue.copy(alpha = 0.15f))
+                            .border(1.dp, PrimaryBlue.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .clickable { viewModel.checkForUpdate(context) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdateAlt,
+                                contentDescription = null,
+                                tint = PrimaryBlue,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "نسخه جدید (${uiState.appUpdateInfo?.latestVersion ?: ""}) آماده نصب است",
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Text(
+                            text = "نصب",
+                            color = PrimaryBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // 2. Route/Location Pills ABOVE Connect Button + Live Timer
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    // Route & Location Selector Pills
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // 1. Route Selector Pill
                         Box(
                             modifier = Modifier
                                 .weight(1.15f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(HeroCardSurface)
-                                .border(1.dp, HeroCardBorder, RoundedCornerShape(14.dp))
+                                .background(colors.card)
+                                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                                 .clickable { viewModel.setRouteSheetVisible(true) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
@@ -268,10 +473,7 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                     Icon(
                                         imageVector = Icons.Default.Tune,
                                         contentDescription = null,
@@ -281,7 +483,7 @@ fun DashboardScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = uiState.selectedRoute.title,
-                                        color = TextLightPrimary,
+                                        color = colors.textPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -291,19 +493,18 @@ fun DashboardScreen(
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = null,
-                                    tint = TextLightSecondary,
+                                    tint = colors.textSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
 
-                        // 2. Location Selector Pill
                         Box(
                             modifier = Modifier
                                 .weight(0.85f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(HeroCardSurface)
-                                .border(1.dp, HeroCardBorder, RoundedCornerShape(14.dp))
+                                .background(colors.card)
+                                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                                 .clickable { viewModel.setLocationSheetVisible(true) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
@@ -312,18 +513,12 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = uiState.selectedLocation.flagEmoji,
-                                        fontSize = 15.sp
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Text(text = uiState.selectedLocation.flagEmoji, fontSize = 15.sp)
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = uiState.selectedLocation.countryName,
-                                        color = TextLightPrimary,
+                                        color = colors.textPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -333,508 +528,464 @@ fun DashboardScreen(
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = null,
-                                    tint = TextLightSecondary,
+                                    tint = colors.textSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
                     }
 
-                    // 3. Technical Connection Details Badge & Real-time Metrics Card (When Connected)
-                    AnimatedVisibility(
-                        visible = uiState.vpnState is VpnState.Connected,
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
-                        val connectedState = uiState.vpnState as? VpnState.Connected
-                        if (connectedState != null) {
-                            val details = connectedState.details
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(HeroCardSurface)
-                                    .border(1.dp, HeroCardBorder, RoundedCornerShape(16.dp))
-                                    .padding(12.dp)
-                            ) {
-                                // Protocol & Inbound header row with Retest action
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(AccentGreen)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "${details.protocol}  •  ${details.inboundRemark}",
-                                            color = TextLightPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable(enabled = !details.isTesting) {
-                                                viewModel.retestMetrics(context)
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (details.isTesting) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(12.dp),
-                                                color = PrimaryBlue,
-                                                strokeWidth = 1.5.dp
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Default.Refresh,
-                                                contentDescription = "سنجش مجدد",
-                                                tint = PrimaryBlue,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = if (details.isTesting) "سنجش…" else "سنجش مجدد",
-                                            color = PrimaryBlue,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
+                    PulsingConnectButton(
+                        vpnState = uiState.vpnState,
+                        onClick = { viewModel.toggleConnection(context, onPermissionRequired) }
+                    )
 
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                // Metrics details row
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF141620))
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    // Real Delay
-                                    Column(horizontalAlignment = Alignment.Start) {
-                                        Text(
-                                            text = "تاخیر واقعی (Real Delay)",
-                                            color = TextLightSecondary,
-                                            fontSize = 10.sp
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        val delayText = if (details.realDelayMs != null && details.realDelayMs > 0) {
-                                            "${PersianDigits.convert(details.realDelayMs)} ms"
-                                        } else if (details.isTesting) {
-                                            "…"
-                                        } else {
-                                            "نامشخص"
-                                        }
-                                        Text(
-                                            text = delayText,
-                                            color = if (details.realDelayMs != null && details.realDelayMs < 400) AccentGreen else AccentAmber,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
-                                    // Raw TCP Ping
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = "پینگ سرور (Ping)",
-                                            color = TextLightSecondary,
-                                            fontSize = 10.sp
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        val pingText = if (details.pingMs != null && details.pingMs > 0) {
-                                            "${PersianDigits.convert(details.pingMs)} ms"
-                                        } else if (details.isTesting) {
-                                            "…"
-                                        } else {
-                                            "نامشخص"
-                                        }
-                                        Text(
-                                            text = pingText,
-                                            color = if (details.pingMs != null && details.pingMs < 300) AccentGreen else AccentAmber,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
-                                    // Server Host
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            text = "سرور مقصد",
-                                            color = TextLightSecondary,
-                                            fontSize = 10.sp
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = details.serverAddress.ifBlank { "–" },
-                                            color = TextLightPrimary,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
+                    if (!isConnected && uiState.vpnState !is VpnState.Connecting) {
+                        val floatTransition = rememberInfiniteTransition(label = "connect_float")
+                        val floatOffset by floatTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = -6f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(900, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "float_y"
+                        )
+                        Row(
+                            modifier = Modifier.offset(y = floatOffset.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowUp,
+                                contentDescription = null,
+                                tint = com.vpnclient.app.ui.theme.RingCoral,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = "اتصال",
+                                color = com.vpnclient.app.ui.theme.RingCoral,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // Live Connection Timer (00:00:00)
+                    val hrs = elapsedSeconds / 3600
+                    val mins = (elapsedSeconds % 3600) / 60
+                    val secs = elapsedSeconds % 60
+                    val timerFormatted = String.format("%02d:%02d:%02d", hrs, mins, secs)
+
+                    Text(
+                        text = PersianDigits.convert(timerFormatted),
+                        color = if (isConnected) AccentGreen else colors.textSecondary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.5.sp
+                    )
+
+                    if (uiState.vpnState is VpnState.Error) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = (uiState.vpnState as VpnState.Error).message,
+                            color = AccentRed,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Bottom Section: Domestic Traffic Toggle (نیم‌بها) + Quota Card + Renewal Button
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // 1. Domestic / Half-Price Internet Card (اینترنت نیم‌بها و سایت‌های داخلی)
-                Row(
+                // 3. Bottom Section: Traffic Cards + Domestic Bypass + Renew Button + Referral Card
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SurfaceDark)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    TrafficCard(userProfile = uiState.userProfile)
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Compact Domestic Traffic Card
                     Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.card)
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(if (uiState.isIranBypassEnabled) AccentGreen.copy(alpha = 0.15f) else Color(0xFF0F172A)),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Icon(
                                 imageVector = Icons.Default.Language,
-                                contentDescription = null,
-                                tint = if (uiState.isIranBypassEnabled) AccentGreen else TextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "اینترنت نیم‌بها و سایت‌های داخلی",
-                                color = TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = if (uiState.isIranBypassEnabled)
-                                    "اینترنت نیم‌بها برای سایت‌های داخلی فعاله"
-                                else
-                                    "غیرفعال (تمام ترافیک از سرور عبور می‌کند)",
-                                color = TextMuted,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-
-                    Switch(
-                        checked = uiState.isIranBypassEnabled,
-                        onCheckedChange = { viewModel.toggleIranBypass(context) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = AccentGreen,
-                            uncheckedThumbColor = TextMuted,
-                            uncheckedTrackColor = BackgroundDark,
-                            uncheckedBorderColor = CardBorder
-                        )
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 2. User Quota / Remaining Traffic Card
-                TrafficCard(userProfile = uiState.userProfile)
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 3. Subscription Renewal Action Button
-                val isSubExpired = uiState.userProfile?.isExpired == true
-                val daysRem = uiState.userProfile?.daysRemaining
-                val isNearExpiry = daysRem != null && daysRem <= 3
-
-                val renewBtnColor = when {
-                    isSubExpired -> AccentRed
-                    isNearExpiry -> Color(0xFFF59E0B)
-                    else -> PrimaryBlue
-                }
-
-                val renewBtnBg = when {
-                    isSubExpired -> AccentRed.copy(alpha = 0.16f)
-                    isNearExpiry -> Color(0xFFF59E0B).copy(alpha = 0.16f)
-                    else -> PrimaryBlue.copy(alpha = 0.12f)
-                }
-
-                val hasSubscription = (uiState.userProfile?.expireTimestamp ?: 0L) > 0L
-                val renewBtnText = when {
-                    !hasSubscription -> "خرید اشتراک"
-                    isSubExpired -> "اشتراک شما منقضی شده است — لمس برای تمدید آنی"
-                    isNearExpiry -> "اعتبار اشتراک رو به اتمام است (${PersianDigits.convert(daysRem ?: 0L)} روز باقی‌مانده) — تمدید"
-                    else -> "تمدید اشتراک"
-                }
-
-                Button(
-                    onClick = { viewModel.setRenewalSheetVisible(true) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = renewBtnBg),
-                    border = BorderStroke(1.2.dp, renewBtnColor.copy(alpha = 0.6f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Autorenew,
-                        contentDescription = null,
-                        tint = renewBtnColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = renewBtnText,
-                        color = renewBtnColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 4. Referral & Invite Friends Card
-                val userRefCode = uiState.username.ifBlank { "vline" }
-                val shareText = "سلام! برای اتصال پایدار و بدون قطعی، از اپلیکیشن وی‌لاین استفاده کن. موقع ثبت‌نام کد معرف من را وارد کن تا تخفیف ویژه بگیری:\n🎁 کد معرف: $userRefCode\nدانلود مستقیم: https://t.me/vline_vip_bot"
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SurfaceDark)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
-                        .clickable {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("کد معرف", userRefCode))
-                            Toast.makeText(context, "کد معرف کپی شد: $userRefCode", Toast.LENGTH_SHORT).show()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(PrimaryBlue.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CardGiftcard,
                                 contentDescription = null,
                                 tint = PrimaryBlue,
                                 modifier = Modifier.size(20.dp)
                             )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "دعوت دوستان و کسب درآمد (۱۰٪ هدیه)",
-                                color = TextPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "کد معرف شما: $userRefCode (لمس جهت کپی)",
-                                color = TextSecondary,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = {
-                            val sendIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                                type = "text/plain"
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "سایت‌ها و اپ‌های ایرانی مستقیم",
+                                    color = colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "بدون نیاز به قطع فیلترشکن و بدون مصرف حجم",
+                                    color = colors.textSecondary,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "اشتراک‌گذاری کد معرف وی‌لاین"))
-                        },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = "اشتراک‌گذاری",
-                            tint = PrimaryBlue,
-                            modifier = Modifier.size(18.dp)
+                        }
+                        Switch(
+                            checked = uiState.isIranBypassEnabled,
+                            onCheckedChange = { viewModel.toggleIranBypass(context) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = AccentGreen,
+                                uncheckedThumbColor = colors.textMuted,
+                                uncheckedTrackColor = colors.background
+                            )
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                // 5. App Version & In-App GitHub Update Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "نسخه ${PersianDigits.convert(versionName)}",
-                        color = TextMuted,
-                        fontSize = 12.sp
-                    )
+                    // Primary Solid Orange Button: تمدید اشتراک / خرید حجم (No gradients)
+                    Button(
+                        onClick = { viewModel.setRenewalSheetVisible(true) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = com.vpnclient.app.ui.theme.RingCoral)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Autorenew,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "تمدید اشتراک / خرید حجم",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Persistent Referral Card on Main Screen
+                    val downloadUrl = "https://eltpro.ir/download"
+                    val shareText = "سلام رفیق! 👋\nمن از وی‌لاین برای اتصال پرسرعت و بدون قطعی استفاده می‌کنم و خیلی راضیم. اگه تو هم دوست داری با تخفیف ویژه وصل بشی، موقع ثبت‌نام کد معرف من رو بزن:\n🎁 کد معرف: $effectiveRefCode\n📥 دانلود مستقیم اپلیکیشن:\n$downloadUrl"
 
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { viewModel.checkForUpdate(context) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.card)
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                            .clickable {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("کد معرف", effectiveRefCode))
+                                Toast.makeText(context, "کد معرف کپی شد: $effectiveRefCode", Toast.LENGTH_SHORT).show()
+                                showReferralDialog = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.SystemUpdateAlt,
-                            contentDescription = null,
-                            tint = PrimaryBlue,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "بررسی بروزرسانی",
-                            color = PrimaryBlue,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(com.vpnclient.app.ui.theme.RingPurple.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CardGiftcard,
+                                    contentDescription = null,
+                                    tint = com.vpnclient.app.ui.theme.RingPurple,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "دعوت دوستان و کسب درآمد (۱۰٪ هدیه)",
+                                    color = colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "کد معرف: $effectiveRefCode (کپی)",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                val sendIntent = Intent().apply {
+                                    action = Intent.ACTION_SEND
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                    type = "text/plain"
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "اشتراک‌گذاری کد معرف وی‌لاین"))
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "اشتراک‌گذاری",
+                                tint = PrimaryBlue,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Route Selector Bottom Sheet
-        if (uiState.isRouteSheetVisible) {
-            RouteSelectorBottomSheet(
-                selectedRoute = uiState.selectedRoute,
-                onSelectRoute = { route ->
-                    viewModel.selectRouteCategory(context, route)
-                },
-                onDismiss = { viewModel.setRouteSheetVisible(false) }
-            )
-        }
-
-        // Location Selector Bottom Sheet
-        if (uiState.isLocationSheetVisible) {
-            LocationBottomSheet(
-                selectedLocation = uiState.selectedLocation,
-                onSelectLocation = { location ->
-                    viewModel.selectLocation(location)
-                },
-                onDismiss = { viewModel.setLocationSheetVisible(false) }
-            )
-        }
-
-        // In-App GitHub Update Bottom Sheet
-        if (uiState.isUpdateSheetVisible) {
-            UpdateBottomSheet(
-                isChecking = uiState.isCheckingUpdate,
-                updateInfo = uiState.appUpdateInfo,
-                errorMessage = uiState.updateErrorMessage,
-                downloadProgress = uiState.downloadProgress,
-                downloadedFile = uiState.downloadedApkFile,
-                onCheckUpdate = { viewModel.checkForUpdate(context) },
-                onStartDownload = { info -> viewModel.startDownloadUpdate(context, info) },
-                onInstall = { file -> viewModel.installDownloadedUpdate(context, file) },
-                onDismiss = { viewModel.setUpdateSheetVisible(false) }
-            )
-        }
-
-        // Renewal Bottom Sheet
-        if (uiState.isRenewalSheetVisible) {
-            RenewalBottomSheet(
-                uiState = uiState,
-                onDismiss = { viewModel.setRenewalSheetVisible(false) },
-                onRefreshInfo = { viewModel.loadRenewInfo() },
-                onResetOrderState = { viewModel.resetOrderState() },
-                onSubmitOrder = { planId, planTitle, method, trackingCode, receiptBase64, note ->
-                    viewModel.submitOrderRenew(planId, planTitle, method, trackingCode, receiptBase64, note)
-                },
-                onCheckStatus = { orderId, orderNumber ->
-                    viewModel.checkOrderStatus(orderId, orderNumber)
-                },
-                onCouponCodeChanged = { viewModel.onCouponCodeChanged(it) },
-                onValidateCoupon = { planId -> viewModel.validateCoupon(planId) },
-                onClearCoupon = { viewModel.clearCoupon() },
-                onUseWalletPartialChanged = { viewModel.onUseWalletPartialChanged(it) }
-            )
-        }
-
-        // Support Bottom Sheet
-        if (uiState.isSupportSheetVisible) {
-            SupportBottomSheet(
-                username = uiState.username,
-                onDismiss = { viewModel.setSupportSheetVisible(false) }
-            )
-        }
-
-        // Floating Cloud Toast Overlay (ابر پیام موقت)
-        AnimatedVisibility(
-            visible = uiState.infoMessage != null,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 64.dp, start = 16.dp, end = 16.dp)
-                .zIndex(10f)
-        ) {
-            uiState.infoMessage?.let { msg ->
+            // Floating Toast Overlay
+            AnimatedVisibility(
+                visible = uiState.infoMessage != null,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 60.dp)
+                    .zIndex(10f)
+            ) {
                 Row(
                     modifier = Modifier
-                        .shadow(12.dp, RoundedCornerShape(50))
-                        .clip(RoundedCornerShape(50))
-                        .background(HeroCardDark.copy(alpha = 0.96f))
-                        .border(1.dp, AccentGreen.copy(alpha = 0.45f), RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.card)
+                        .border(1.dp, AccentGreen.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
                         .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
                         tint = AccentGreen,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = msg,
-                        color = TextLightPrimary,
-                        fontSize = 12.sp,
+                        text = uiState.infoMessage ?: "",
+                        color = colors.textPrimary,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
             }
+        }
+    }
+
+    // Bottom Sheets & Dialogs
+    if (uiState.isRouteSheetVisible) {
+        RouteSelectorBottomSheet(
+            selectedRoute = uiState.selectedRoute,
+            onSelectRoute = { viewModel.selectRouteCategory(context, it) },
+            onDismiss = { viewModel.setRouteSheetVisible(false) }
+        )
+    }
+
+    if (uiState.isLocationSheetVisible) {
+        LocationBottomSheet(
+            selectedLocation = uiState.selectedLocation,
+            onSelectLocation = { viewModel.selectLocation(it) },
+            onDismiss = { viewModel.setLocationSheetVisible(false) }
+        )
+    }
+
+    if (uiState.isUpdateSheetVisible) {
+        UpdateBottomSheet(
+            isChecking = uiState.isCheckingUpdate,
+            updateInfo = uiState.appUpdateInfo,
+            errorMessage = uiState.updateErrorMessage,
+            downloadProgress = uiState.downloadProgress,
+            downloadedFile = uiState.downloadedApkFile,
+            onCheckUpdate = { viewModel.checkForUpdate(context) },
+            onStartDownload = { viewModel.startDownloadUpdate(context, it) },
+            onInstall = { viewModel.installDownloadedUpdate(context, it) },
+            onDismiss = { viewModel.setUpdateSheetVisible(false) }
+        )
+    }
+
+    if (uiState.isRenewalSheetVisible) {
+        RenewalBottomSheet(
+            uiState = uiState,
+            onDismiss = { viewModel.setRenewalSheetVisible(false) },
+            onRefreshInfo = { viewModel.loadRenewInfo() },
+            onResetOrderState = { viewModel.resetOrderState() },
+            onSubmitOrder = { planId, planTitle, method, trackingCode, receiptBase64, note ->
+                viewModel.submitOrderRenew(planId, planTitle, method, trackingCode, receiptBase64, note)
+            },
+            onCheckStatus = { orderId, orderNumber ->
+                viewModel.checkOrderStatus(orderId, orderNumber)
+            },
+            onCouponCodeChanged = { viewModel.onCouponCodeChanged(it) },
+            onValidateCoupon = { planId -> viewModel.validateCoupon(planId) },
+            onClearCoupon = { viewModel.clearCoupon() },
+            onUseWalletPartialChanged = { viewModel.onUseWalletPartialChanged(it) }
+        )
+    }
+
+    if (uiState.isSupportSheetVisible) {
+        SupportBottomSheet(
+            username = uiState.username,
+            onDismiss = { viewModel.setSupportSheetVisible(false) }
+        )
+    }
+
+    if (showSplitTunnelingSheet) {
+        SplitTunnelingBottomSheet(
+            preferenceManager = appPrefs,
+            onDismiss = { showSplitTunnelingSheet = false }
+        )
+    }
+
+    if (showTechDetailsDialog) {
+        val connectedDetails = (uiState.vpnState as? VpnState.Connected)?.details
+        AlertDialog(
+            onDismissRequest = { showTechDetailsDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text("جزئیات فنی و تست سرعت", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (connectedDetails != null) {
+                        val delayText = if (connectedDetails.realDelayMs != null && connectedDetails.realDelayMs > 0) "${PersianDigits.convert(connectedDetails.realDelayMs)} ms" else "نامشخص"
+                        val pingText = if (connectedDetails.pingMs != null && connectedDetails.pingMs > 0) "${PersianDigits.convert(connectedDetails.pingMs)} ms" else "نامشخص"
+                        Text("پروتکل: ${connectedDetails.protocol}", color = colors.textPrimary, fontSize = 13.sp)
+                        Text("سرور: ${connectedDetails.serverAddress.ifBlank { "—" }}", color = colors.textSecondary, fontSize = 13.sp)
+                        Text("پینگ (Ping): $pingText", color = AccentGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("تاخیر واقعی (Real Delay): $delayText", color = PrimaryBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        Text("برای مشاهده پینگ و جزئیات سرور، ابتدا VPN را متصل کنید.", color = colors.textSecondary, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                if (connectedDetails != null) {
+                    TextButton(onClick = { viewModel.retestMetrics(context) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("تست مجدد", color = PrimaryBlue)
+                    }
+                }
+                TextButton(onClick = { showTechDetailsDialog = false }) {
+                    Text("بستن", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text("خروج از حساب کاربری", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text("آیا از خروج مطمئن هستید؟", color = colors.textSecondary, fontSize = 13.sp)
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                        viewModel.logout(context)
+                        onLoggedOut()
+                    }
+                ) {
+                    Text("بله، خروج", color = AccentRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("انصراف", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showReferralDialog) {
+        AlertDialog(
+            onDismissRequest = { showReferralDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text("با دعوت دوستانت به وی‌لاین:", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    text = "۱. دوستت ۱۰٪ تخفیف روی اولین خریدش هدیه می‌گیره! \uD83C\uDF81\n\n" +
+                           "۲. تو ۱۰٪ از مبلغ هر خرید و تمدید دوستت رو مادام‌العمر به عنوان پاداش نقدی دریافت می‌کنی! \uD83D\uDCB0\n\n" +
+                           "۳. پاداش‌ها توی کیف پولت ذخیره میشه و می‌تونی باهاش سرویس‌های خودت رو رایگان بخری یا تمدید کنی.",
+                    color = colors.textSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 22.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showReferralDialog = false }) {
+                    Text("متوجه شدم", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DrawerMenuItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    badgeColor: Color? = null,
+    onClick: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = badgeColor ?: colors.textSecondary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = subtitle,
+                color = badgeColor ?: colors.textMuted,
+                fontSize = 11.sp
+            )
         }
     }
 }

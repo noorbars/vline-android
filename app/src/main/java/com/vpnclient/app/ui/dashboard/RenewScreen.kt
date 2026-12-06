@@ -89,13 +89,16 @@ import com.vpnclient.app.data.api.models.RenewalPlanDto
 import com.vpnclient.app.ui.components.PersianDigits
 import com.vpnclient.app.ui.theme.AccentGreen
 import com.vpnclient.app.ui.theme.AccentRed
-import com.vpnclient.app.ui.theme.BackgroundDark
-import com.vpnclient.app.ui.theme.CardBorder
+import com.vpnclient.app.ui.theme.BackgroundLight as BackgroundDark
+import com.vpnclient.app.ui.theme.SurfaceCardBorder as CardBorder
 import com.vpnclient.app.ui.theme.PrimaryBlue
-import com.vpnclient.app.ui.theme.SurfaceDark
-import com.vpnclient.app.ui.theme.TextMuted
-import com.vpnclient.app.ui.theme.TextPrimary
-import com.vpnclient.app.ui.theme.TextSecondary
+import com.vpnclient.app.ui.theme.RingCoral
+import com.vpnclient.app.ui.theme.RingPurple
+import com.vpnclient.app.ui.theme.RingPurpleDeep
+import com.vpnclient.app.ui.theme.SurfaceCardLight as SurfaceDark
+import com.vpnclient.app.ui.theme.TextDarkSecondary as TextMuted
+import com.vpnclient.app.ui.theme.TextDarkPrimary as TextPrimary
+import com.vpnclient.app.ui.theme.TextDarkSecondary as TextSecondary
 import kotlinx.coroutines.delay
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -127,7 +130,7 @@ fun RenewalBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SurfaceDark,
+        containerColor = Color.White,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         RenewScreenContent(
@@ -162,7 +165,22 @@ fun RenewScreenContent(
     val decimalFormatter = remember { DecimalFormat("#,###") }
 
     val renewData = uiState.renewInfoData
-    val availablePlans = if (!renewData?.plans.isNullOrEmpty()) renewData!!.plans else DEFAULT_RENEWAL_PLANS
+    val renewalPlans = if (!renewData?.plans.isNullOrEmpty()) renewData!!.plans else DEFAULT_RENEWAL_PLANS
+    val trafficPacks = if (!renewData?.trafficPacks.isNullOrEmpty()) {
+        renewData!!.trafficPacks!!.map {
+            RenewalPlanDto(it.id, it.id, it.title, "${it.trafficGb} گیگابایت", it.trafficGb, 0, it.price, it.tag)
+        }
+    } else {
+        listOf(
+            RenewalPlanDto("extra_10g", "extra_10g", "۱۰ گیگابایت حجم اضافه", "۱۰ گیگابایت", 10, 0, 99000L, null),
+            RenewalPlanDto("extra_30g", "extra_30g", "۳۰ گیگابایت حجم اضافه", "۳۰ گیگابایت", 30, 0, 249000L, "پرفروش ⭐"),
+            RenewalPlanDto("extra_50g", "extra_50g", "۵۰ گیگابایت حجم اضافه", "۵۰ گیگابایت", 50, 0, 379000L, null),
+            RenewalPlanDto("extra_100g", "extra_100g", "۱۰۰ گیگابایت حجم اضافه", "۱۰۰ گیگابایت", 100, 0, 699000L, "اقتصادی")
+        )
+    }
+
+    var selectedTab by remember { mutableStateOf("renew") }
+    val availablePlans = if (selectedTab == "traffic") trafficPacks else renewalPlans
 
     var selectedPlan by remember(availablePlans) { mutableStateOf(availablePlans[0]) }
     var trackingCode by remember { mutableStateOf("") }
@@ -178,15 +196,31 @@ fun RenewScreenContent(
             selectedImageUri = uri
             try {
                 val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-                val bitmap = BitmapFactory.decodeStream(inputStream)
+                val rawBitmap = BitmapFactory.decodeStream(inputStream)
+                val maxDim = 640
+                val bitmap = if (rawBitmap.width > maxDim || rawBitmap.height > maxDim) {
+                    val ratio = minOf(maxDim.toFloat() / rawBitmap.width, maxDim.toFloat() / rawBitmap.height)
+                    Bitmap.createScaledBitmap(rawBitmap, (rawBitmap.width * ratio).toInt(), (rawBitmap.height * ratio).toInt(), true)
+                } else {
+                    rawBitmap
+                }
                 receiptBitmap = bitmap
 
                 val baos = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 75, baos)
+                val webpFormat = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSY
+                } else {
+                    @Suppress("DEPRECATION")
+                    Bitmap.CompressFormat.WEBP
+                }
+                bitmap.compress(webpFormat, 45, baos)
                 val bytes = baos.toByteArray()
-                receiptBase64 = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                receiptBase64 = "data:image/webp;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
             } catch (e: Exception) {
-                Toast.makeText(context, "خطا در بارگذاری تصویر فیش", Toast.LENGTH_SHORT).show()
+                selectedImageUri = null
+                receiptBitmap = null
+                receiptBase64 = null
+                Toast.makeText(context, "خطا در فشرده‌سازی تصویر فیش. لطفاً تصویر دیگری انتخاب کنید.", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -379,7 +413,7 @@ fun RenewScreenContent(
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
                             ) {
                                 Text(
-                                    text = "تاریخ انقضای جدید: ${PersianDigits.convert(exp)}",
+                                    text = "تاریخ انقضای جدید: ${PersianDigits.toJalaliDate(exp)}",
                                     color = AccentGreen,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
@@ -398,7 +432,7 @@ fun RenewScreenContent(
                                 .fillMaxWidth()
                                 .height(48.dp),
                             shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            colors = ButtonDefaults.buttonColors(containerColor = RingCoral)
                         ) {
                             Text("متوجه شدم", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
                         }
@@ -467,7 +501,7 @@ fun RenewScreenContent(
                                 .fillMaxWidth()
                                 .height(48.dp),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            colors = ButtonDefaults.buttonColors(containerColor = RingCoral)
                         ) {
                             Text("ثبت درخواست جدید", fontSize = 14.sp, color = Color.White)
                         }
@@ -543,7 +577,7 @@ fun RenewScreenContent(
                                 .fillMaxWidth()
                                 .height(48.dp),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            colors = ButtonDefaults.buttonColors(containerColor = RingCoral)
                         ) {
                             if (uiState.isCheckingOrderStatus) {
                                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
@@ -655,7 +689,7 @@ fun RenewScreenContent(
                                         )
                                         subStatus.expireDate?.let { exp ->
                                             Text(
-                                                text = "تاریخ انقضا: ${PersianDigits.convert(exp)}",
+                                                text = "تاریخ انقضا: ${PersianDigits.toJalaliDate(exp)}",
                                                 color = TextSecondary,
                                                 fontSize = 11.sp
                                             )
@@ -693,18 +727,104 @@ fun RenewScreenContent(
                             Spacer(modifier = Modifier.height(14.dp))
                         }
 
+                        // 2-Tab Selector: تمدید اشتراک | خرید حجم اضافه
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(BackgroundDark)
+                                .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                                .padding(3.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selectedTab == "renew") PrimaryBlue else Color.Transparent)
+                                    .clickable { selectedTab = "renew" }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "تمدید اشتراک",
+                                    color = if (selectedTab == "renew") Color.White else TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selectedTab == "traffic") RingCoral else Color.Transparent)
+                                    .clickable { selectedTab = "traffic" }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "خرید حجم اضافه",
+                                    color = if (selectedTab == "traffic") Color.White else TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
                         Text(
-                            text = "۱. پلن مورد نظر برای تمدید را انتخاب کنید:",
+                            text = if (selectedTab == "traffic") "۱. بسته حجم اضافه را انتخاب کنید:" else "۱. پلن مورد نظر برای تمدید را انتخاب کنید:",
                             color = TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
 
+                        if (selectedTab == "traffic") {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "⏳ اعتبار بسته‌های حجم اضافه تا پایان مدت زمان سرویس فعلی شماست و به دوره بعدی منتقل نمی‌شود.",
+                                color = com.vpnclient.app.ui.theme.RingPurpleDeep,
+                                fontSize = 11.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
+
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Plan Choices
+                        // Plan Choices or < 3 days warning for extra traffic
+                        val remDays = uiState.userProfile?.remainingDays
+                        val isLessThan3Days = selectedTab == "traffic" && remDays != null && remDays in 0..2
+                        if (isLessThan3Days) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFFF59E0B).copy(alpha = 0.14f))
+                                    .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "✨ دوست عزیز، چون کمتر از ۳ روز تا پایان اشتراک فعلی‌ت باقی مانده، خرید حجم اضافه برات به‌صرفه نیست. پیشنهاد می‌کنیم همین الان اشتراکت رو تمدید کنی تا هم با هزینه کمتر حجم کامل بگیری و هم خیالت راحت باشه.",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    lineHeight = 22.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Button(
+                                    onClick = { selectedTab = "renew" },
+                                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = RingCoral)
+                                ) {
+                                    Text("مشاهده پلن‌های تمدید اشتراک", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        } else {
                         availablePlans.forEach { plan ->
                             val isSelected = plan.id == selectedPlan.id
+                            val activeAccent = if (selectedTab == "traffic") RingCoral else PrimaryBlue
                             val priceStr = "${PersianDigits.convert(decimalFormatter.format(plan.price))} تومان"
 
                             Row(
@@ -712,10 +832,10 @@ fun RenewScreenContent(
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isSelected) PrimaryBlue.copy(alpha = 0.08f) else SurfaceDark)
+                                    .background(if (isSelected) activeAccent.copy(alpha = 0.10f) else SurfaceDark)
                                     .border(
                                         width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) PrimaryBlue else CardBorder,
+                                        color = if (isSelected) activeAccent else CardBorder,
                                         shape = RoundedCornerShape(14.dp)
                                     )
                                     .clickable {
@@ -734,7 +854,7 @@ fun RenewScreenContent(
                                     Icon(
                                         imageVector = if (isSelected) Icons.Default.RadioButtonChecked else Icons.Default.RadioButtonUnchecked,
                                         contentDescription = null,
-                                        tint = if (isSelected) PrimaryBlue else TextMuted,
+                                        tint = if (isSelected) activeAccent else TextMuted,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
@@ -779,9 +899,11 @@ fun RenewScreenContent(
                                 )
                             }
                         }
+                        }
 
                         Spacer(modifier = Modifier.height(14.dp))
 
+                        if (!isLessThan3Days) {
                         // --- COUPON / DISCOUNT CODE SECTION ---
                         val appliedCoupon = uiState.appliedCoupon
                         val finalPrice = appliedCoupon?.finalPrice ?: selectedPlan.price
@@ -840,7 +962,8 @@ fun RenewScreenContent(
                                 OutlinedTextField(
                                     value = uiState.couponCodeInput,
                                     onValueChange = onCouponCodeChanged,
-                                    label = { Text("کد تخفیف (اختیاری)", fontSize = 12.sp) },
+                                    label = { Text("کد تخفیف", fontSize = 12.sp, color = TextSecondary) },
+                                placeholder = { Text("کد تخفیف را وارد کنید", fontSize = 12.sp, color = TextSecondary) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Default.LocalOffer,
@@ -867,7 +990,7 @@ fun RenewScreenContent(
                                     enabled = !uiState.isValidatingCoupon && uiState.couponCodeInput.isNotBlank(),
                                     modifier = Modifier.height(52.dp),
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                                    colors = ButtonDefaults.buttonColors(containerColor = RingCoral)
                                 ) {
                                     if (uiState.isValidatingCoupon) {
                                         CircularProgressIndicator(
@@ -1063,8 +1186,8 @@ fun RenewScreenContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF111319))
-                                .border(1.dp, Color(0xFF2A2D3C), RoundedCornerShape(16.dp))
+                                .background(Color(0xFFF3F0FF))
+                                .border(1.dp, Color(0xFFDDD6FE), RoundedCornerShape(16.dp))
                                 .padding(16.dp)
                         ) {
                             Column {
@@ -1077,14 +1200,15 @@ fun RenewScreenContent(
                                         Icon(
                                             imageVector = Icons.Default.CreditCard,
                                             contentDescription = null,
-                                            tint = Color(0xFF2DD4BF),
+                                            tint = RingPurpleDeep,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = "شماره کارت بانکی",
-                                            color = Color(0xFF94A3B8),
-                                            fontSize = 12.sp
+                                            color = RingPurpleDeep,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
 
@@ -1099,7 +1223,7 @@ fun RenewScreenContent(
                                         Icon(
                                             imageVector = Icons.Default.ContentCopy,
                                             contentDescription = "کپی",
-                                            tint = Color(0xFF2DD4BF),
+                                            tint = RingPurpleDeep,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -1107,7 +1231,7 @@ fun RenewScreenContent(
 
                                 Text(
                                     text = PersianDigits.convert(cardNumber.chunked(4).joinToString(" - ")),
-                                    color = Color.White,
+                                    color = TextPrimary,
                                     fontSize = 19.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.5.sp,
@@ -1124,8 +1248,9 @@ fun RenewScreenContent(
 
                                 Text(
                                     text = "به نام: $cardName",
-                                    color = Color(0xFFCBD5E1),
+                                    color = TextPrimary,
                                     fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1253,31 +1378,12 @@ fun RenewScreenContent(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Tracking Code Input
-                        OutlinedTextField(
-                            value = trackingCode,
-                            onValueChange = { trackingCode = it },
-                            label = { Text("کد پیگیری یا شماره تراکنش (اختیاری)") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryBlue,
-                                unfocusedBorderColor = CardBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedLabelColor = PrimaryBlue,
-                                unfocusedLabelColor = TextMuted
-                            )
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
                         // User Note Input
                         OutlinedTextField(
                             value = note,
                             onValueChange = { note = it },
-                            label = { Text("توضیحات یا یادداشت برای پشتیبانی (اختیاری)") },
+                            label = { Text("توضیحات یا یادداشت برای پشتیبانی", color = TextSecondary) },
+                            placeholder = { Text("در صورت نیاز یادداشتی بنویسید...", fontSize = 12.sp, color = TextSecondary) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -1292,13 +1398,89 @@ fun RenewScreenContent(
                         )
 
                         if (!uiState.renewalErrorMessage.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = uiState.renewalErrorMessage,
-                                color = AccentRed,
-                                fontSize = 12.sp,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            var fallbackCardLast4 by remember { mutableStateOf("") }
+                            val defaultTimeStr = remember {
+                                val sdfDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                                val sdfTime = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                                val now = java.util.Date()
+                                "${PersianDigits.toJalaliDate(sdfDate.format(now))} - ${PersianDigits.convert(sdfTime.format(now))}"
+                            }
+                            var fallbackDateTime by remember { mutableStateOf(defaultTimeStr) }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(RingCoral.copy(alpha = 0.08f))
+                                    .border(1.dp, RingCoral.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                    .padding(14.dp)
+                            ) {
+                                Text(
+                                    text = "ارسال تصویر به دلیل اختلال اینترنت انجام نشد؛ برای ثبت فوری سفارش، اطلاعات زیر را وارد کنید:",
+                                    color = TextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeight = 19.sp
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedTextField(
+                                    value = fallbackCardLast4,
+                                    onValueChange = { v -> fallbackCardLast4 = v.filter { it.isDigit() }.take(4) },
+                                    label = { Text("۴ رقم آخر کارت مبدأ", fontSize = 12.sp, color = TextSecondary) },
+                                    placeholder = { Text("مثلاً ۱۲۳۴", fontSize = 12.sp, color = TextSecondary) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                                    ),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = RingCoral,
+                                        unfocusedBorderColor = CardBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary
+                                    )
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = fallbackDateTime,
+                                    onValueChange = { fallbackDateTime = it },
+                                    label = { Text("ساعت و تاریخ دقیق واریز", fontSize = 12.sp, color = TextSecondary) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = RingCoral,
+                                        unfocusedBorderColor = CardBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary
+                                    )
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = {
+                                        if (fallbackCardLast4.length != 4) {
+                                            Toast.makeText(context, "لطفاً ۴ رقم آخر کارت مبدأ را وارد کنید.", Toast.LENGTH_SHORT).show()
+                                            return@Button
+                                        }
+                                        onSubmitOrder(
+                                            selectedPlan.id,
+                                            selectedPlan.title,
+                                            "card",
+                                            "۴ رقم آخر کارت: $fallbackCardLast4 | زمان: $fallbackDateTime",
+                                            null,
+                                            note.trim().ifEmpty { null }
+                                        )
+                                    },
+                                    enabled = !uiState.isSubmittingRenewal,
+                                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = RingCoral)
+                                ) {
+                                    Text("ارسال درخواست", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(18.dp))
@@ -1306,15 +1488,15 @@ fun RenewScreenContent(
                         // Submit Button for Card-to-Card
                         Button(
                             onClick = {
-                                if (receiptBase64 == null && trackingCode.isBlank()) {
-                                    Toast.makeText(context, "لطفاً تصویر فیش یا کد پیگیری واریز را وارد کنید.", Toast.LENGTH_SHORT).show()
+                                if (receiptBase64 == null) {
+                                    Toast.makeText(context, "لطفاً تصویر فیش واریزی را انتخاب کنید.", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
                                 onSubmitOrder(
                                     selectedPlan.id,
                                     selectedPlan.title,
                                     "card",
-                                    trackingCode.trim().ifEmpty { null },
+                                    null,
                                     receiptBase64,
                                     note.trim().ifEmpty { null }
                                 )
@@ -1324,17 +1506,18 @@ fun RenewScreenContent(
                                 .fillMaxWidth()
                                 .height(48.dp),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            colors = ButtonDefaults.buttonColors(containerColor = RingCoral)
                         ) {
                             if (uiState.isSubmittingRenewal) {
                                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("در حال ارسال فیش و ثبت سفارش...", fontSize = 13.sp, color = Color.White)
+                                Text("در حال ارسال...", fontSize = 13.sp, color = Color.White)
                             } else {
                                 Icon(imageVector = Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("ارسال فیش و ثبت درخواست تمدید", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("ارسال درخواست", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
                             }
+                        }
                         }
                     }
                 }

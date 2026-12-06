@@ -36,6 +36,10 @@ class PreferenceManager(context: Context) {
         get() = prefs.getString(KEY_USERNAME, null)
         set(value) = prefs.edit().putString(KEY_USERNAME, value).apply()
 
+    var refCode: String?
+        get() = prefs.getString(KEY_REF_CODE, null)
+        set(value) = prefs.edit().putString(KEY_REF_CODE, value).apply()
+
     var password: String?
         get() = prefs.getString(KEY_PASSWORD, null)
         set(value) = prefs.edit().putString(KEY_PASSWORD, value).apply()
@@ -74,6 +78,26 @@ class PreferenceManager(context: Context) {
         get() = prefs.getString(KEY_LOCATION_ID, "uk") ?: "uk"
         set(value) = prefs.edit().putString(KEY_LOCATION_ID, value).apply()
 
+    var isDarkTheme: Boolean
+        get() = prefs.getBoolean(KEY_DARK_THEME, true)
+        set(value) = prefs.edit().putBoolean(KEY_DARK_THEME, value).apply()
+
+    var vpnConnectedAtMs: Long
+        get() = prefs.getLong(KEY_VPN_CONNECTED_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_VPN_CONNECTED_AT, value).apply()
+
+    var disallowedApps: Set<String>
+        get() = prefs.getStringSet(KEY_DISALLOWED_APPS, emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_DISALLOWED_APPS, value).apply()
+
+    var hasInitializedDefaultBypassApps: Boolean
+        get() = prefs.getBoolean(KEY_INIT_BYPASS_APPS, false)
+        set(value) = prefs.edit().putBoolean(KEY_INIT_BYPASS_APPS, value).apply()
+
+    var isSplitTunnelInclusion: Boolean
+        get() = prefs.getBoolean(KEY_SPLIT_INCLUSION, false)
+        set(value) = prefs.edit().putBoolean(KEY_SPLIT_INCLUSION, value).apply()
+
     fun clearAuth() {
         prefs.edit()
             .remove(KEY_AUTH_TOKEN)
@@ -92,12 +116,18 @@ class PreferenceManager(context: Context) {
         private const val PREFS_NAME = "vpn_secure_prefs"
         private const val KEY_AUTH_TOKEN = "auth_token"
         private const val KEY_USERNAME = "username"
+        private const val KEY_REF_CODE = "ref_code"
         private const val KEY_PASSWORD = "password"
         private const val KEY_SUB_URL = "sub_url"
         private const val KEY_CACHED_CONFIG = "cached_subscription_config"
         private const val KEY_USER_PROFILE = "cached_user_profile"
         private const val KEY_IRAN_BYPASS = "iran_bypass_enabled"
         private const val KEY_ROUTE_CATEGORY = "selected_route_category"
+        private const val KEY_DARK_THEME = "is_dark_theme"
+        private const val KEY_VPN_CONNECTED_AT = "vpn_connected_at_ms"
+        private const val KEY_DISALLOWED_APPS = "disallowed_apps"
+        private const val KEY_INIT_BYPASS_APPS = "init_bypass_apps"
+        private const val KEY_SPLIT_INCLUSION = "split_tunnel_inclusion"
         private const val KEY_LOCATION_ID = "selected_location_id"
     }
 }

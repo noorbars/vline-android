@@ -44,6 +44,7 @@ import com.vpnclient.app.ui.theme.TextSecondary
 @Composable
 fun LocationBottomSheet(
     selectedLocation: ServerLocation,
+    locations: List<ServerLocation> = LocationManager.availableLocations,
     onSelectLocation: (ServerLocation) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -81,7 +82,7 @@ fun LocationBottomSheet(
             Spacer(modifier = Modifier.height(20.dp))
 
             // Locations List
-            LocationManager.availableLocations.forEach { location ->
+            locations.forEach { location ->
                 val isSelected = location.id == selectedLocation.id && location.isAvailable
                 val isAvailable = location.isAvailable
 

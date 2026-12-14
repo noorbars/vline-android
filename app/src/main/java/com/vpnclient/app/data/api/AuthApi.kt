@@ -51,6 +51,9 @@ interface AuthApi {
     @POST("api/renewal")
     suspend fun submitRenewal(@Body request: RenewalRequest): Response<RenewalResponse>
 
+    @GET("api/app/sync")
+    suspend fun appSync(@Query("username") username: String): Response<com.vpnclient.app.data.api.models.AppSyncResponse>
+
     @GET("api/renew-info")
     suspend fun getRenewInfo(@Query("username") username: String): Response<RenewInfoResponse>
 

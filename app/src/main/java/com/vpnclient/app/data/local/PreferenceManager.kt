@@ -98,6 +98,10 @@ class PreferenceManager(context: Context) {
         get() = prefs.getBoolean(KEY_SPLIT_INCLUSION, false)
         set(value) = prefs.edit().putBoolean(KEY_SPLIT_INCLUSION, value).apply()
 
+    var cachedServersJson: String?
+        get() = prefs.getString(KEY_CACHED_SERVERS, null)
+        set(value) = prefs.edit().putString(KEY_CACHED_SERVERS, value).apply()
+
     fun clearAuth() {
         prefs.edit()
             .remove(KEY_AUTH_TOKEN)
@@ -128,6 +132,7 @@ class PreferenceManager(context: Context) {
         private const val KEY_DISALLOWED_APPS = "disallowed_apps"
         private const val KEY_INIT_BYPASS_APPS = "init_bypass_apps"
         private const val KEY_SPLIT_INCLUSION = "split_tunnel_inclusion"
+        private const val KEY_CACHED_SERVERS = "cached_servers_json"
         private const val KEY_LOCATION_ID = "selected_location_id"
     }
 }

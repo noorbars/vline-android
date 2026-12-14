@@ -58,8 +58,107 @@ class DashboardViewModel(
             }
         }
 
+        // Load cached servers immediately (Stale-While-Revalidate)
+        loadCachedServers()
+
         // Auto-refresh config and quota on startup
         refreshData()
+        syncApp(bypassCache = false)
+    }
+
+    private fun loadCachedServers() {
+        val json = preferenceManager.cachedServersJson ?: return
+        try {
+            val type = com.google.gson.reflect.TypeToken.getParameterized(
+                List::class.java,
+                com.vpnclient.app.data.api.models.ServerDto::class.java
+            ).type
+            val dtos: List<com.vpnclient.app.data.api.models.ServerDto> = com.google.gson.Gson().fromJson(json, type)
+            if (dtos.isNotEmpty()) {
+                val mapped = dtos.map { dto ->
+                    ServerLocation(
+                        id = dto.id,
+                        countryName = dto.countryName,
+                        flagEmoji = dto.flagEmoji,
+                        isAvailable = dto.isAvailable,
+                        latencyLabel = dto.latencyLabel
+                    )
+                }
+                val currentSel = mapped.find { it.id == preferenceManager.selectedLocationId } ?: mapped.first()
+                _uiState.update { it.copy(availableLocations = mapped, selectedLocation = currentSel) }
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun syncApp(bypassCache: Boolean = false) {
+        viewModelScope.launch {
+            try {
+                val api = com.vpnclient.app.data.api.ApiClient.getService(preferenceManager)
+                val username = authRepository.getCachedUsername()
+                val res = api.appSync(username)
+                if (res.isSuccessful && res.body()?.success == true) {
+                    val data = res.body()?.data
+                    val servers = data?.servers
+                    if (!servers.isNullOrEmpty()) {
+                        preferenceManager.cachedServersJson = com.google.gson.Gson().toJson(servers)
+                        val mapped = servers.map { dto ->
+                            ServerLocation(
+                                id = dto.id,
+                                countryName = dto.countryName,
+                                flagEmoji = dto.flagEmoji,
+                                isAvailable = dto.isAvailable,
+                                latencyLabel = dto.latencyLabel
+                            )
+                        }
+                        val currentSel = mapped.find { it.id == _uiState.value.selectedLocation.id } ?: mapped.first()
+                        _uiState.update { it.copy(availableLocations = mapped, selectedLocation = currentSel) }
+                    }
+                    if (!data?.refCode.isNullOrBlank()) {
+                        preferenceManager.refCode = data?.refCode
+                        _uiState.update { it.copy(refCode = data?.refCode) }
+                    }
+                    if (bypassCache) {
+                        showToast("اطلاعات و سرورها بروزرسانی شد")
+                    }
+                }
+            } catch (_: Exception) {
+                if (bypassCache) showToast("خطا در ارتباط با سرور")
+            }
+        }
+    }
+
+    fun forceSync() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshing = true) }
+            syncApp(bypassCache = true)
+            subscriptionRepository.refreshSubscription()
+            _uiState.update {
+                it.copy(
+                    isRefreshing = false,
+                    userProfile = subscriptionRepository.getCachedProfile()
+                )
+            }
+        }
+    }
+
+    fun switchToBackupServerAndConnect(context: Context, onPermissionRequired: () -> Unit) {
+        val currentId = _uiState.value.selectedLocation.id
+        val backup = _uiState.value.availableLocations.firstOrNull { it.id != currentId && it.isAvailable }
+        if (backup != null) {
+            selectLocation(backup)
+            showToast("در حال اتصال به سرور جایگزین (${backup.countryName})...")
+        } else {
+            showToast("در حال تلاش مجدد برای اتصال...")
+        }
+        val config = subscriptionRepository.getCachedConfig()
+        if (!config.isNullOrBlank()) {
+            val vpnIntent = android.net.VpnService.prepare(context)
+            if (vpnIntent != null) {
+                onPermissionRequired()
+            } else {
+                XrayVpnService.start(context, config, _uiState.value.selectedRoute.key)
+            }
+        }
     }
 
     fun refreshData() {

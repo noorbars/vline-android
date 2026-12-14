@@ -213,3 +213,33 @@ data class ResetPasswordResponse(
     @SerializedName("message") val message: String? = null,
     @SerializedName("error") val error: String? = null
 )
+
+data class AppSyncResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("data") val data: AppSyncData? = null,
+    @SerializedName("error") val error: String? = null
+)
+
+data class AppSyncData(
+    @SerializedName("servers") val servers: List<ServerDto>? = null,
+    @SerializedName("ref_code") val refCode: String? = null,
+    @SerializedName("wallet_balance") val walletBalance: Long = 0L,
+    @SerializedName("subscription") val subscription: AppSyncSubDto? = null
+)
+
+data class ServerDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("country_name") val countryName: String,
+    @SerializedName("flag_emoji") val flagEmoji: String = "🌐",
+    @SerializedName("is_backup") val isBackup: Boolean = false,
+    @SerializedName("is_available") val isAvailable: Boolean = true,
+    @SerializedName("latency_label") val latencyLabel: String? = null
+)
+
+data class AppSyncSubDto(
+    @SerializedName("username") val username: String? = null,
+    @SerializedName("email") val email: String? = null,
+    @SerializedName("sub_url") val subUrl: String? = null,
+    @SerializedName("expire_date") val expireDate: String? = null,
+    @SerializedName("is_active") val isActive: Boolean = false
+)

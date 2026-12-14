@@ -37,6 +37,7 @@ data class DashboardUiState(
     val selectedRoute: RouteCategory = RouteCategory.SMART,
     val isRouteSheetVisible: Boolean = false,
     val selectedLocation: ServerLocation = LocationManager.availableLocations.first(),
+    val availableLocations: List<ServerLocation> = LocationManager.availableLocations,
     val isLocationSheetVisible: Boolean = false,
     val isUpdateSheetVisible: Boolean = false,
     val isCheckingUpdate: Boolean = false,

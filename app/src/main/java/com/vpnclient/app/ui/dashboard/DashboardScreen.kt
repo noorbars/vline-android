@@ -454,10 +454,11 @@ fun DashboardScreen(
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)
                 ) {
-                    // Route & Location Selector Pills
+                    // Route & Location Selector Pills + Force Sync Icon
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
@@ -533,6 +534,31 @@ fun DashboardScreen(
                                 )
                             }
                         }
+
+                        // Force Sync Icon Button
+                        IconButton(
+                            onClick = { viewModel.forceSync() },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.card)
+                                .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                        ) {
+                            if (uiState.isRefreshing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = PrimaryBlue,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "بروزرسانی فوری",
+                                    tint = PrimaryBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -590,12 +616,21 @@ fun DashboardScreen(
                     )
 
                     if (uiState.vpnState is VpnState.Error) {
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = (uiState.vpnState as VpnState.Error).message,
                             color = AccentRed,
                             fontSize = 12.sp
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { viewModel.toggleConnection(context, onPermissionRequired) }) {
+                                Text("تلاش مجدد", color = PrimaryBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = { viewModel.switchToBackupServerAndConnect(context, onPermissionRequired) }) {
+                                Text("اتصال به سرور جایگزین", color = com.vpnclient.app.ui.theme.RingCoral, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 
@@ -806,6 +841,7 @@ fun DashboardScreen(
     if (uiState.isLocationSheetVisible) {
         LocationBottomSheet(
             selectedLocation = uiState.selectedLocation,
+            locations = uiState.availableLocations,
             onSelectLocation = { viewModel.selectLocation(it) },
             onDismiss = { viewModel.setLocationSheetVisible(false) }
         )

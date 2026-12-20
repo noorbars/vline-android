@@ -172,10 +172,8 @@ fun RenewScreenContent(
         }
     } else {
         listOf(
-            RenewalPlanDto("extra_10g", "extra_10g", "۱۰ گیگابایت حجم اضافه", "۱۰ گیگابایت", 10, 0, 99000L, null),
-            RenewalPlanDto("extra_30g", "extra_30g", "۳۰ گیگابایت حجم اضافه", "۳۰ گیگابایت", 30, 0, 249000L, "پرفروش ⭐"),
-            RenewalPlanDto("extra_50g", "extra_50g", "۵۰ گیگابایت حجم اضافه", "۵۰ گیگابایت", 50, 0, 379000L, null),
-            RenewalPlanDto("extra_100g", "extra_100g", "۱۰۰ گیگابایت حجم اضافه", "۱۰۰ گیگابایت", 100, 0, 699000L, "اقتصادی")
+            RenewalPlanDto("extra_20g", "extra_20g", "۲۰ گیگابایت حجم اضافه", "۲۰ گیگابایت", 20, 0, 149000L, null),
+            RenewalPlanDto("extra_40g", "extra_40g", "۴۰ گیگابایت حجم اضافه", "۴۰ گیگابایت", 40, 0, 269000L, "پیشنهاد ویژه")
         )
     }
 
@@ -195,8 +193,9 @@ fun RenewScreenContent(
         if (uri != null) {
             selectedImageUri = uri
             try {
-                val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-                val rawBitmap = BitmapFactory.decodeStream(inputStream)
+                val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                } ?: throw IllegalStateException("خطا در خواندن تصویر")
                 val maxDim = 640
                 val bitmap = if (rawBitmap.width > maxDim || rawBitmap.height > maxDim) {
                     val ratio = minOf(maxDim.toFloat() / rawBitmap.width, maxDim.toFloat() / rawBitmap.height)
@@ -741,7 +740,12 @@ fun RenewScreenContent(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (selectedTab == "renew") PrimaryBlue else Color.Transparent)
-                                    .clickable { selectedTab = "renew" }
+                                    .clickable {
+                                        if (selectedTab != "renew") {
+                                            selectedTab = "renew"
+                                            if (uiState.appliedCoupon != null) onClearCoupon()
+                                        }
+                                    }
                                     .padding(vertical = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -757,7 +761,12 @@ fun RenewScreenContent(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (selectedTab == "traffic") RingCoral else Color.Transparent)
-                                    .clickable { selectedTab = "traffic" }
+                                    .clickable {
+                                        if (selectedTab != "traffic") {
+                                            selectedTab = "traffic"
+                                            if (uiState.appliedCoupon != null) onClearCoupon()
+                                        }
+                                    }
                                     .padding(vertical = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -821,10 +830,154 @@ fun RenewScreenContent(
                                     Text("مشاهده پلن‌های تمدید اشتراک", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
+                        } else if (selectedTab == "renew") {
+                            val standardPlans = availablePlans.filter { p ->
+                                val t = (p.id + " " + p.title).lowercase()
+                                !t.contains("pro") && !t.contains("high") && !t.contains("پرحجم") && !t.contains("vip") &&
+                                    !(p.durationDays <= 35 && p.trafficGb >= 60) && !(p.durationDays in 80..100 && p.trafficGb >= 180)
+                            }
+                            val highVolumePlans = availablePlans.filter { p -> standardPlans.none { it.id == p.id } }
+
+                            @Composable
+                            fun renderSmartPlanCard(plan: RenewalPlanDto, tierDevicesLabel: String, accentColor: Color, forceSpecialBadge: Boolean) {
+                                val isSelected = plan.id == selectedPlan.id
+                                val priceStr = "${PersianDigits.convert(decimalFormatter.format(plan.price))} تومان"
+                                val badgeText = if (forceSpecialBadge) "پیشنهاد ویژه" else plan.tag
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isSelected) accentColor.copy(alpha = 0.10f) else SurfaceDark)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) accentColor else CardBorder,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable {
+                                            if (selectedPlan.id != plan.id) {
+                                                selectedPlan = plan
+                                                if (uiState.appliedCoupon != null) onClearCoupon()
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(
+                                            imageVector = if (isSelected) Icons.Default.RadioButtonChecked else Icons.Default.RadioButtonUnchecked,
+                                            contentDescription = null,
+                                            tint = if (isSelected) accentColor else TextMuted,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = plan.title,
+                                                    color = TextPrimary,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                badgeText?.let { tagText ->
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(if (forceSpecialBadge) RingCoral.copy(alpha = 0.16f) else accentColor.copy(alpha = 0.15f))
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = tagText,
+                                                            color = if (forceSpecialBadge) RingCoral else accentColor,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = "ترافیک: ${plan.traffic} • اعتبار: ${PersianDigits.convert(plan.durationDays)} روز",
+                                                color = TextMuted,
+                                                fontSize = 11.sp
+                                            )
+                                            Text(
+                                                text = "آی‌پی ثابت • $tierDevicesLabel",
+                                                color = TextSecondary,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = priceStr,
+                                        color = if (isSelected) accentColor else TextSecondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            if (standardPlans.isNotEmpty()) {
+                                Text(
+                                    text = "سرویس هوشمند — استاندارد (تا ۳ دستگاه)",
+                                    color = com.vpnclient.app.ui.theme.RingPurpleDeep,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+                                )
+                                standardPlans.forEach { plan ->
+                                    val is3mStandard = plan.durationDays in 80..100
+                                    renderSmartPlanCard(plan, "تا ۳ دستگاه", PrimaryBlue, is3mStandard)
+                                }
+                            }
+
+                            if (highVolumePlans.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "سرویس هوشمند — پرحجم (تا ۴ دستگاه)",
+                                    color = RingCoral,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+                                )
+                                highVolumePlans.forEach { plan ->
+                                    renderSmartPlanCard(plan, "تا ۴ دستگاه", RingCoral, false)
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            // Dedicated Service Intro Card
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(com.vpnclient.app.ui.theme.RingPurple.copy(alpha = 0.08f))
+                                    .border(1.dp, com.vpnclient.app.ui.theme.RingPurple.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "سرویس اختصاصی",
+                                    color = com.vpnclient.app.ui.theme.RingPurpleDeep,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "آی‌پی ثابت انحصاری و مجزا برای کارهای حساس، ترید و مدیریت حساب‌ها. برای مشاوره و فعال‌سازی با پشتیبانی در تماس باشید.",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 18.sp
+                                )
+                            }
                         } else {
                         availablePlans.forEach { plan ->
                             val isSelected = plan.id == selectedPlan.id
-                            val activeAccent = if (selectedTab == "traffic") RingCoral else PrimaryBlue
+                            val activeAccent = RingCoral
                             val priceStr = "${PersianDigits.convert(decimalFormatter.format(plan.price))} تومان"
 
                             Row(
@@ -871,12 +1024,12 @@ fun RenewScreenContent(
                                                 Box(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(6.dp))
-                                                        .background(PrimaryBlue.copy(alpha = 0.15f))
+                                                        .background(RingCoral.copy(alpha = 0.15f))
                                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                                 ) {
                                                     Text(
                                                         text = tagText,
-                                                        color = PrimaryBlue,
+                                                        color = RingCoral,
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.SemiBold
                                                     )
@@ -884,7 +1037,7 @@ fun RenewScreenContent(
                                             }
                                         }
                                         Text(
-                                            text = "ترافیک: ${plan.traffic} • اعتبار: ${PersianDigits.convert(plan.durationDays)} روز",
+                                            text = "ترافیک: ${plan.traffic} • تا پایان مدت سرویس فعلی",
                                             color = TextMuted,
                                             fontSize = 11.sp
                                         )
@@ -893,7 +1046,7 @@ fun RenewScreenContent(
 
                                 Text(
                                     text = priceStr,
-                                    color = if (isSelected) PrimaryBlue else TextSecondary,
+                                    color = if (isSelected) RingCoral else TextSecondary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )

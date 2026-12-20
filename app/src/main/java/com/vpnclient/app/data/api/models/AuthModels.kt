@@ -81,6 +81,8 @@ data class RenewInfoData(
     @SerializedName("ref_code") val refCode: String? = null,
     @SerializedName("card_info") val cardInfo: CardInfoDto,
     @SerializedName("wallet_balance") val walletBalance: Long,
+    @SerializedName("trial_used") val trialUsed: Boolean = false,
+    @SerializedName("can_claim_trial") val canClaimTrial: Boolean = false,
     @SerializedName("subscription") val subscription: SubscriptionStatusDto,
     @SerializedName("pending_order") val pendingOrder: PendingOrderDto?
 )
@@ -224,7 +226,49 @@ data class AppSyncData(
     @SerializedName("servers") val servers: List<ServerDto>? = null,
     @SerializedName("ref_code") val refCode: String? = null,
     @SerializedName("wallet_balance") val walletBalance: Long = 0L,
+    @SerializedName("trial_used") val trialUsed: Boolean = false,
+    @SerializedName("can_claim_trial") val canClaimTrial: Boolean = false,
+    @SerializedName("latest_announcement_id") val latestAnnouncementId: Int = 0,
     @SerializedName("subscription") val subscription: AppSyncSubDto? = null
+)
+
+data class AnnouncementsResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("data") val data: AnnouncementsData? = null,
+    @SerializedName("error") val error: String? = null
+)
+
+data class AnnouncementsData(
+    @SerializedName("announcements") val announcements: List<AnnouncementDto> = emptyList(),
+    @SerializedName("latest_id") val latestId: Int = 0
+)
+
+data class AnnouncementDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("title") val title: String,
+    @SerializedName("body") val body: String,
+    @SerializedName("tag") val tag: String? = "اطلاعیه",
+    @SerializedName("source") val source: String? = "channel",
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class TrialClaimRequest(
+    @SerializedName("username") val username: String,
+    @SerializedName("device_id") val deviceId: String
+)
+
+data class TrialClaimResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("message") val message: String? = null,
+    @SerializedName("data") val data: TrialClaimData? = null,
+    @SerializedName("error") val error: String? = null
+)
+
+data class TrialClaimData(
+    @SerializedName("sub_url") val subUrl: String? = null,
+    @SerializedName("expire_date") val expireDate: String? = null,
+    @SerializedName("traffic_gb") val trafficGb: Int = 1,
+    @SerializedName("duration_days") val durationDays: Int = 1
 )
 
 data class ServerDto(

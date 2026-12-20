@@ -54,6 +54,12 @@ interface AuthApi {
     @GET("api/app/sync")
     suspend fun appSync(@Query("username") username: String): Response<com.vpnclient.app.data.api.models.AppSyncResponse>
 
+    @GET("api/announcements")
+    suspend fun getAnnouncements(): Response<com.vpnclient.app.data.api.models.AnnouncementsResponse>
+
+    @POST("api/trial/claim")
+    suspend fun claimTrial(@Body request: com.vpnclient.app.data.api.models.TrialClaimRequest): Response<com.vpnclient.app.data.api.models.TrialClaimResponse>
+
     @GET("api/renew-info")
     suspend fun getRenewInfo(@Query("username") username: String): Response<RenewInfoResponse>
 

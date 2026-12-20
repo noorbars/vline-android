@@ -102,6 +102,14 @@ class PreferenceManager(context: Context) {
         get() = prefs.getString(KEY_CACHED_SERVERS, null)
         set(value) = prefs.edit().putString(KEY_CACHED_SERVERS, value).apply()
 
+    var lastSeenAnnouncementId: Int
+        get() = prefs.getInt(KEY_LAST_SEEN_ANNOUNCEMENT, 0)
+        set(value) = prefs.edit().putInt(KEY_LAST_SEEN_ANNOUNCEMENT, value).apply()
+
+    var lastGoodRouteKey: String?
+        get() = prefs.getString(KEY_LAST_GOOD_ROUTE, null)
+        set(value) = prefs.edit().putString(KEY_LAST_GOOD_ROUTE, value).apply()
+
     fun clearAuth() {
         prefs.edit()
             .remove(KEY_AUTH_TOKEN)
@@ -133,6 +141,8 @@ class PreferenceManager(context: Context) {
         private const val KEY_INIT_BYPASS_APPS = "init_bypass_apps"
         private const val KEY_SPLIT_INCLUSION = "split_tunnel_inclusion"
         private const val KEY_CACHED_SERVERS = "cached_servers_json"
+        private const val KEY_LAST_SEEN_ANNOUNCEMENT = "last_seen_announcement_id"
+        private const val KEY_LAST_GOOD_ROUTE = "last_good_route_key"
         private const val KEY_LOCATION_ID = "selected_location_id"
     }
 }

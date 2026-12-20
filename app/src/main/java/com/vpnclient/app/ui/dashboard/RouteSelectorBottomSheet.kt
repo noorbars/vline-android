@@ -37,13 +37,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vpnclient.app.ui.theme.AccentGreen
-import com.vpnclient.app.ui.theme.CardBorder
 import com.vpnclient.app.ui.theme.PrimaryBlue
-import com.vpnclient.app.ui.theme.SurfaceDark
-import com.vpnclient.app.ui.theme.TextMuted
-import com.vpnclient.app.ui.theme.TextPrimary
-import com.vpnclient.app.ui.theme.TextSecondary
+import com.vpnclient.app.ui.theme.SurfaceCardBorder as CardBorder
+import com.vpnclient.app.ui.theme.TextDarkMuted as TextMuted
+import com.vpnclient.app.ui.theme.TextDarkPrimary as TextPrimary
+import com.vpnclient.app.ui.theme.TextDarkSecondary as TextSecondary
 import com.vpnclient.app.vpn.core.RouteCategory
+
+private val SurfaceDark = Color.White
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,7 +98,7 @@ fun RouteSelectorBottomSheet(
                 }
 
                 val iconTint = if (isSelected) PrimaryBlue else TextMuted
-                val iconBg = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else Color(0xFF0F172A)
+                val iconBg = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else Color(0xFFF3F0FF)
                 val borderColor = if (isSelected) PrimaryBlue.copy(alpha = 0.8f) else CardBorder
 
                 Box(
@@ -182,7 +183,7 @@ fun RouteSelectorBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFF0F172A))
+                                        .background(Color(0xFFF8FAFC))
                                         .border(0.5.dp, CardBorder, RoundedCornerShape(6.dp))
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {

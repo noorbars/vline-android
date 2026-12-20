@@ -2,7 +2,6 @@ package com.vpnclient.app.data.api
 
 import com.vpnclient.app.data.local.PreferenceManager
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
@@ -15,10 +14,6 @@ object ApiClient {
 
     fun getService(preferenceManager: PreferenceManager): AuthApi {
         if (retrofit == null) {
-            val loggingInterceptor = HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
-            }
-
             val okHttpClient = OkHttpClient.Builder()
                 .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
                 .retryOnConnectionFailure(true)
@@ -26,7 +21,6 @@ object ApiClient {
                 .readTimeout(12, TimeUnit.SECONDS)
                 .writeTimeout(12, TimeUnit.SECONDS)
                 .addInterceptor(AuthInterceptor(preferenceManager))
-                .addInterceptor(loggingInterceptor)
                 .build()
 
             retrofit = Retrofit.Builder()

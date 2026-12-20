@@ -33,7 +33,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -74,6 +79,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -140,6 +146,17 @@ fun DashboardScreen(
         if (uiState.refCode.isNullOrBlank()) {
             viewModel.loadRenewInfo()
         }
+    }
+
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.syncApp(bypassCache = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // Live connection timer
@@ -254,6 +271,19 @@ fun DashboardScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
+                    // 0. Announcements & News
+                    DrawerMenuItem(
+                        icon = Icons.Default.Campaign,
+                        title = "اطلاعیه‌ها و خبرها",
+                        subtitle = if (uiState.hasUnreadAnnouncements) "پیام جدید دارید" else "آخرین اخبار و پیام‌های مهم",
+                        badgeColor = if (uiState.hasUnreadAnnouncements) com.vpnclient.app.ui.theme.RingCoral else null,
+                        showDot = uiState.hasUnreadAnnouncements,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            viewModel.openAnnouncementsSheet()
+                        }
+                    )
+
                     // 1. Split Tunneling
                     DrawerMenuItem(
                         icon = Icons.Default.Apps,
@@ -294,6 +324,7 @@ fun DashboardScreen(
                         subtitle = "نسخه فعلی: ${PersianDigits.convert(versionName)}" +
                             if (uiState.hasUpdateBanner) " (نسخه جدید موجود است)" else "",
                         badgeColor = if (uiState.hasUpdateBanner) AccentGreen else null,
+                        showDot = uiState.hasUpdateBanner,
                         onClick = {
                             scope.launch { drawerState.close() }
                             viewModel.checkForUpdate(context)
@@ -338,15 +369,25 @@ fun DashboardScreen(
             modifier = modifier
                 .fillMaxSize()
                 .background(colors.background)
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
+            // Subtle shade behind system status bar icons for readability on all devices
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(Color(0x180F172A))
+                    .align(Alignment.TopCenter)
+                    .zIndex(5f)
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // 1. Compact Header (RTL: Hamburger Menu on Right, Status Pill + Short Name)
                 Row(
@@ -357,20 +398,32 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { scope.launch { drawerState.open() } },
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(colors.card)
-                                .border(1.dp, colors.cardBorder, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = "منو",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        Box {
+                            IconButton(
+                                onClick = { scope.launch { drawerState.open() } },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.card)
+                                    .border(1.dp, colors.cardBorder, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = "منو",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            if (uiState.hasUnreadAnnouncements || uiState.hasUpdateBanner) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(com.vpnclient.app.ui.theme.RingCoral)
+                                        .border(1.5.dp, Color.White, CircleShape)
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
@@ -694,6 +747,50 @@ fun DashboardScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    // Free 1-day (1 GB) Trial Card (ONLY for eligible new users without active sub)
+                    val hasActiveSub = (uiState.userProfile?.remainingDays ?: 0) > 0 && uiState.userProfile?.isExpired != true
+                    if (uiState.canClaimTrial && !hasActiveSub) {
+                        Button(
+                            onClick = { viewModel.claimFreeTrial(context) },
+                            enabled = !uiState.isClaimingTrial,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = com.vpnclient.app.ui.theme.RingPurple)
+                        ) {
+                            if (uiState.isClaimingTrial) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "در حال فعال‌سازی تست رایگان...",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.CardGiftcard,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "دریافت تست رایگان ۱ روزه (۱ گیگ)",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
                     // Primary Solid Orange Button: تمدید اشتراک / خرید حجم (No gradients)
                     Button(
                         onClick = { viewModel.setRenewalSheetVisible(true) },
@@ -758,10 +855,11 @@ fun DashboardScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "دعوت دوستان و کسب درآمد (۱۰٪ هدیه)",
+                                    text = "دعوت از دوستان (۱۰٪ تخفیف دوست + ۱۰٪ خرید اول و ۵٪ تمدید تا ۱ سال)",
                                     color = colors.textPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2
                                 )
                                 Text(
                                     text = "کد معرف: $effectiveRefCode (کپی)",
@@ -894,6 +992,16 @@ fun DashboardScreen(
         )
     }
 
+    if (uiState.isAnnouncementsSheetVisible) {
+        AnnouncementsBottomSheet(
+            announcements = uiState.announcements,
+            isLoading = uiState.isLoadingAnnouncements,
+            errorMessage = uiState.announcementsError,
+            onRefresh = { viewModel.loadAnnouncements() },
+            onDismiss = { viewModel.dismissAnnouncementsSheet() }
+        )
+    }
+
     if (showTechDetailsDialog) {
         val connectedDetails = (uiState.vpnState as? VpnState.Connected)?.details
         AlertDialog(
@@ -969,9 +1077,8 @@ fun DashboardScreen(
             },
             text = {
                 Text(
-                    text = "۱. دوستت ۱۰٪ تخفیف روی اولین خریدش هدیه می‌گیره! \uD83C\uDF81\n\n" +
-                           "۲. تو ۱۰٪ از مبلغ هر خرید و تمدید دوستت رو مادام‌العمر به عنوان پاداش نقدی دریافت می‌کنی! \uD83D\uDCB0\n\n" +
-                           "۳. پاداش‌ها توی کیف پولت ذخیره میشه و می‌تونی باهاش سرویس‌های خودت رو رایگان بخری یا تمدید کنی.",
+                    text = "۱۰٪ تخفیف خرید اول برای دوست شما + ۱۰٪ پورسانت خرید اول و ۵٪ پورسانت تمدیدها تا ۱ سال برای شما.\n\n" +
+                           "پاداش‌ها در کیف پول شما ذخیره می‌شود و می‌توانید با آن سرویس‌های خودتان را خریداری یا تمدید کنید.",
                     color = colors.textSecondary,
                     fontSize = 13.sp,
                     lineHeight = 22.sp
@@ -992,6 +1099,7 @@ private fun DrawerMenuItem(
     title: String,
     subtitle: String,
     badgeColor: Color? = null,
+    showDot: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -1003,12 +1111,25 @@ private fun DrawerMenuItem(
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = badgeColor ?: colors.textSecondary,
-            modifier = Modifier.size(20.dp)
-        )
+        Box {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = badgeColor ?: colors.textSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-2).dp)
+                        .clip(CircleShape)
+                        .background(com.vpnclient.app.ui.theme.RingCoral)
+                        .border(1.dp, Color.White, CircleShape)
+                )
+            }
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

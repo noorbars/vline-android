@@ -50,14 +50,14 @@ fun VpnClientTheme(
             window?.let {
                 it.statusBarColor = appColors.background.toArgb()
                 it.navigationBarColor = appColors.background.toArgb()
-                WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !isDarkTheme
-                WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = !isDarkTheme
+                WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = true
+                WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = true
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = if (isDarkTheme) DarkColorScheme else LightColorScheme,
+        colorScheme = LightColorScheme,
         typography = Typography
     ) {
         CompositionLocalProvider(

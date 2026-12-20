@@ -32,13 +32,14 @@ object RouteClassifier {
             remaining.remove(ipv6Candidate)
         }
 
-        // 2. Reality Candidate (Fast Route)
+        // 2. Reality Candidate (Fast Route) - do NOT steal Cloudflare TLS/WS configs on port 443
         val realityCandidate = remaining.firstOrNull { config ->
-            val isPort443 = config.port == 443
+            val isTls = config.security.equals("tls", ignoreCase = true)
             val isReality = (config.security.equals("reality", ignoreCase = true) || config.pbk.isNotBlank()) &&
                     config.port != 36689 && !config.host.contains(":")
+            val isRealityPort443 = config.port == 443 && !isTls && !config.type.equals("ws", ignoreCase = true)
             val remarkHasReality = config.remark.contains("reality", ignoreCase = true)
-            isPort443 || isReality || remarkHasReality
+            isReality || isRealityPort443 || remarkHasReality
         }
         if (realityCandidate != null) {
             result[RouteCategory.FAST] = realityCandidate
@@ -91,7 +92,7 @@ object RouteClassifier {
         for (category in priorities) {
             val candidate = classified[category]
             if (candidate != null) {
-                val identifier = "${candidate.host}:${candidate.port}:${candidate.security}:${candidate.pbk}"
+                val identifier = "${candidate.host}:${candidate.port}:${candidate.security}:${candidate.type}:${candidate.pbk}"
                 if (!seen.contains(identifier)) {
                     seen.add(identifier)
                     list.add(category to candidate)
@@ -99,12 +100,15 @@ object RouteClassifier {
             }
         }
 
-        if (list.isEmpty()) {
-            configs.forEachIndexed { index, cfg ->
-                val cat = when (index) {
-                    0 -> RouteCategory.STABLE
-                    1 -> RouteCategory.FAST
-                    else -> RouteCategory.SPECIAL_IR
+        // Preserve any extra configs (e.g. multi-server subscriptions) after top 3 priority candidates
+        configs.forEach { cfg ->
+            val identifier = "${cfg.host}:${cfg.port}:${cfg.security}:${cfg.type}:${cfg.pbk}"
+            if (!seen.contains(identifier)) {
+                seen.add(identifier)
+                val cat = when {
+                    cfg.port == 36689 || cfg.host.contains(":") -> RouteCategory.SPECIAL_IR
+                    cfg.security.equals("reality", true) || cfg.pbk.isNotBlank() -> RouteCategory.FAST
+                    else -> RouteCategory.STABLE
                 }
                 list.add(cat to cfg)
             }

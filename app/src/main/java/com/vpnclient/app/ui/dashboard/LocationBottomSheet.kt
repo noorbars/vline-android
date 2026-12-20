@@ -33,12 +33,13 @@ import androidx.compose.ui.unit.sp
 import com.vpnclient.app.data.model.LocationManager
 import com.vpnclient.app.data.model.ServerLocation
 import com.vpnclient.app.ui.theme.AccentGreen
-import com.vpnclient.app.ui.theme.CardBorder
 import com.vpnclient.app.ui.theme.PrimaryBlue
-import com.vpnclient.app.ui.theme.SurfaceDark
-import com.vpnclient.app.ui.theme.TextMuted
-import com.vpnclient.app.ui.theme.TextPrimary
-import com.vpnclient.app.ui.theme.TextSecondary
+import com.vpnclient.app.ui.theme.SurfaceCardBorder as CardBorder
+import com.vpnclient.app.ui.theme.TextDarkMuted as TextMuted
+import com.vpnclient.app.ui.theme.TextDarkPrimary as TextPrimary
+import com.vpnclient.app.ui.theme.TextDarkSecondary as TextSecondary
+
+private val SurfaceDark = Color.White
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,7 +118,7 @@ fun LocationBottomSheet(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF0F172A)),
+                                    .background(Color(0xFFF3F0FF)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(

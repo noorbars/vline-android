@@ -46,13 +46,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vpnclient.app.ui.components.PersianDigits
 import com.vpnclient.app.ui.theme.AccentGreen
-import com.vpnclient.app.ui.theme.BackgroundDark
-import com.vpnclient.app.ui.theme.CardBorder
 import com.vpnclient.app.ui.theme.PrimaryBlue
-import com.vpnclient.app.ui.theme.SurfaceDark
-import com.vpnclient.app.ui.theme.TextMuted
-import com.vpnclient.app.ui.theme.TextPrimary
-import com.vpnclient.app.ui.theme.TextSecondary
+import com.vpnclient.app.ui.theme.SurfaceCardBorder as CardBorder
+import com.vpnclient.app.ui.theme.TextDarkMuted as TextMuted
+import com.vpnclient.app.ui.theme.TextDarkPrimary as TextPrimary
+import com.vpnclient.app.ui.theme.TextDarkSecondary as TextSecondary
+
+private val BackgroundDark = Color(0xFFF8FAFC)
+private val SurfaceDark = Color.White
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

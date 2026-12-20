@@ -251,7 +251,16 @@ class SubscriptionRepository(
                     Result.failure(Exception(body.error ?: "خطا در ثبت سفارش تمدید"))
                 }
             } else {
-                Result.failure(Exception("خطا در ارسال سفارش به سرور (کد ${response.code()})"))
+                val errBody = response.errorBody()?.string()
+                val parsedErr = try {
+                    com.google.gson.Gson().fromJson(
+                        errBody,
+                        com.vpnclient.app.data.api.models.OrderRenewResponse::class.java
+                    )?.error
+                } catch (_: Exception) {
+                    null
+                }
+                Result.failure(Exception(parsedErr ?: "خطا در ارسال سفارش به سرور (کد ${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)

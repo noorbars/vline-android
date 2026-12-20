@@ -12,6 +12,7 @@ data class VlessConfig(
     val type: String = "tcp",
     val flow: String = "",
     val sni: String = "",
+    val hostHeader: String = "",
     val pbk: String = "",
     val sid: String = "",
     val fp: String = "chrome",
@@ -111,7 +112,7 @@ object VlessParser {
                     trimmed.substring(queryStart + 1)
                 }
                 for (param in queryStr.split('&')) {
-                    val kv = param.split('=')
+                    val kv = param.split('=', limit = 2)
                     if (kv.size == 2) {
                         queryMap[kv[0].trim().lowercase()] = URLDecoder.decode(kv[1].trim(), "UTF-8")
                     }
@@ -122,7 +123,8 @@ object VlessParser {
             val encryption = queryMap["encryption"] ?: "none"
             val type = queryMap["type"] ?: "tcp"
             val flow = queryMap["flow"] ?: ""
-            val sni = queryMap["sni"] ?: queryMap["host"] ?: ""
+            val hostHeader = queryMap["host"] ?: ""
+            val sni = queryMap["sni"] ?: hostHeader
             val pbk = queryMap["pbk"] ?: ""
             val sid = queryMap["sid"] ?: ""
             val fp = queryMap["fp"] ?: "chrome"
@@ -149,6 +151,7 @@ object VlessParser {
                 type = type,
                 flow = flow,
                 sni = sni,
+                hostHeader = hostHeader,
                 pbk = pbk,
                 sid = sid,
                 fp = fp,

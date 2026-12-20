@@ -4,6 +4,10 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -23,25 +27,35 @@ import go.Seq
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 class XrayVpnService : VpnService() {
 
     private val serviceScope = CoroutineScope(Dispatchers.Default + Job())
+    private val engineMutex = Mutex()
     private var connectJob: Job? = null
-    private var tunInterface: ParcelFileDescriptor? = null
-    private var coreController: CoreController? = null
+    @Volatile private var tunInterface: ParcelFileDescriptor? = null
+    @Volatile private var coreController: CoreController? = null
 
-    private var activeConfig: VlessConfig? = null
-    private var activeCategory: RouteCategory? = null
+    @Volatile private var activeConfig: VlessConfig? = null
+    @Volatile private var activeCategory: RouteCategory? = null
+    @Volatile private var lastRawConfigString: String? = null
+    @Volatile private var lastRouteKey: String? = null
+    @Volatile private var lastNetworkHandle: Long? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkChangeJob: Job? = null
 
     private class CoreCallback : CoreCallbackHandler {
         override fun startup(): Long = 0L
@@ -109,8 +123,10 @@ class XrayVpnService : VpnService() {
                 // 1. Extract and parse all VLESS links from subscription
                 val allConfigs = VlessParser.parseAll(rawConfigString)
                 if (allConfigs.isEmpty()) {
+                    unregisterNetworkWatcher()
                     _vpnState.value = VpnState.Error("پیکربندی معتبری در اشتراک شما یافت نشد")
                     stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
                     return@launch
                 }
 
@@ -137,13 +153,19 @@ class XrayVpnService : VpnService() {
                         com.vpnclient.app.data.local.SplitTunnelingHelper.initDefaultBypassAppsIfNeeded(this@XrayVpnService, prefs)
                         val selectedApps = prefs.disallowedApps
                         if (prefs.isSplitTunnelInclusion && selectedApps.isNotEmpty()) {
+                            var allowedCount = 0
                             for (allowedPkg in selectedApps) {
                                 if (allowedPkg != packageName) {
                                     try {
                                         builder.addAllowedApplication(allowedPkg)
+                                        allowedCount++
                                     } catch (_: Exception) {
                                     }
                                 }
+                            }
+                            if (allowedCount == 0) {
+                                // All selected apps were uninstalled or invalid; prevent self-routing loop
+                                builder.addDisallowedApplication(packageName)
                             }
                         } else {
                             builder.addDisallowedApplication(packageName)
@@ -164,8 +186,10 @@ class XrayVpnService : VpnService() {
 
                     val tun = builder.establish()
                     if (tun == null) {
+                        unregisterNetworkWatcher()
                         _vpnState.value = VpnState.Error("مجوز ایجاد اینترفیس VPN صادر نشد")
                         stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
                         return@launch
                     }
                     tunInterface = tun
@@ -180,10 +204,23 @@ class XrayVpnService : VpnService() {
                 var initialRealDelay: Long? = null
 
                 if (selectedCategory == RouteCategory.SMART) {
-                    // Smart Connection: Test in order: TLS (Inbound 3) -> Reality (Inbound 1) -> IPv6 (Inbound 2)
-                    val candidates = RouteClassifier.getSmartCandidates(allConfigs)
-                    var settledConfig: VlessConfig? = null
-                    var settledCategory: RouteCategory? = null
+                    // Smart Connection: Anti-packet-loss 2-probe Real Delay with Fast Early-Exit (<= 700ms)
+                    // and Last Known Good route priority.
+                    fun routeId(cfg: VlessConfig) = "${cfg.host}:${cfg.port}:${cfg.security}:${cfg.type}:${cfg.pbk}"
+                    val rawCandidates = RouteClassifier.getSmartCandidates(allConfigs)
+                    val lastGoodKey = app.preferenceManager.lastGoodRouteKey
+                    val candidates = if (!lastGoodKey.isNullOrBlank()) {
+                        val preferred = rawCandidates.filter { routeId(it.second) == lastGoodKey }
+                        val rest = rawCandidates.filter { routeId(it.second) != lastGoodKey }
+                        preferred + rest
+                    } else {
+                        rawCandidates
+                    }
+
+                    var bestConfig: VlessConfig? = null
+                    var bestCategory: RouteCategory? = null
+                    var bestResult: RealDelayProbe.ProbeResult? = null
+                    var currentlyRunningConfig: VlessConfig? = null
 
                     updateNotification("در حال سنجش هوشمند مسیرها...")
 
@@ -198,45 +235,86 @@ class XrayVpnService : VpnService() {
                         )
 
                         try {
-                            stopXrayEngine()
-                            startXrayEngine(candidateJson, assetDir.absolutePath, tunFd)
-
-                            // Measure HTTP Real Delay with 2500ms timeout
-                            val delay = RealDelayProbe.testRealDelay(httpPort = HTTP_PORT, timeoutMs = 2500L)
-                            Log.i(TAG, "Smart probe result for ${candidateCategory.name}: $delay ms")
-
-                            if (delay > 0) {
-                                settledConfig = candidateConfig
-                                settledCategory = candidateCategory
-                                initialRealDelay = delay
-                                break
-                            } else {
-                                Log.w(TAG, "Candidate ${candidateCategory.name} timed out or failed. Trying next priority route...")
+                            engineMutex.withLock {
                                 stopXrayEngine()
+                                currentlyRunningConfig = null
+                                startXrayEngine(candidateJson, assetDir.absolutePath, tunFd)
+                                currentlyRunningConfig = candidateConfig
                             }
+
+                            // Brief settle window so local HTTP proxy (127.0.0.1:10809) finishes binding
+                            delay(150L)
+
+                            val result = RealDelayProbe.testRealDelayStable(
+                                httpPort = HTTP_PORT,
+                                timeoutMs = 2200L,
+                                attempts = 2
+                            )
+                            Log.i(TAG, "Smart probe result for ${candidateCategory.name}: ${result.avgDelayMs}ms (${result.successCount}/${result.totalCount})")
+
+                            if (result.isHealthy) {
+                                val isBetter = bestResult == null ||
+                                    (result.hasZeroPacketLoss && !bestResult.hasZeroPacketLoss) ||
+                                    (result.hasZeroPacketLoss == bestResult.hasZeroPacketLoss && result.avgDelayMs < bestResult.avgDelayMs)
+
+                                if (isBetter) {
+                                    bestConfig = candidateConfig
+                                    bestCategory = candidateCategory
+                                    bestResult = result
+                                }
+
+                                // Fast Early-Exit: clean 0% packet loss route under 700ms
+                                if (result.hasZeroPacketLoss && result.avgDelayMs <= 700L) {
+                                    Log.i(TAG, "Smart early-exit selected ${candidateCategory.name} (${result.avgDelayMs}ms)")
+                                    break
+                                }
+                            } else {
+                                Log.w(TAG, "Candidate ${candidateCategory.name} failed both probes. Trying next...")
+                                engineMutex.withLock {
+                                    stopXrayEngine()
+                                    currentlyRunningConfig = null
+                                }
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
                         } catch (e: Exception) {
                             Log.w(TAG, "Candidate ${candidateCategory.name} failed during startup/probe", e)
-                            stopXrayEngine()
+                            engineMutex.withLock {
+                                stopXrayEngine()
+                                currentlyRunningConfig = null
+                            }
                         }
                     }
 
-                    if (settledConfig != null && settledCategory != null) {
-                        finalConfig = settledConfig
-                        finalCategory = settledCategory
+                    if (bestConfig != null && bestCategory != null && bestResult != null) {
+                        finalConfig = bestConfig
+                        finalCategory = bestCategory
+                        initialRealDelay = bestResult.avgDelayMs
+                        app.preferenceManager.lastGoodRouteKey = routeId(bestConfig)
+                        if (currentlyRunningConfig != finalConfig) {
+                            val winnerJson = XrayConfigBuilder.buildConfig(
+                                vlessConfig = finalConfig,
+                                socksPort = SOCKS_PORT,
+                                httpPort = HTTP_PORT,
+                                bypassIran = bypassIran
+                            )
+                            engineMutex.withLock {
+                                stopXrayEngine()
+                                startXrayEngine(winnerJson, assetDir.absolutePath, tunFd)
+                            }
+                        }
                     } else {
-                        // All candidates timed out on 2500ms probe: connect to Priority 1 (TLS / STABLE) as fallback
-                        val fallback = candidates.firstOrNull()?.second ?: allConfigs.first()
-                        finalConfig = fallback
-                        finalCategory = candidates.firstOrNull()?.first ?: RouteCategory.STABLE
-                        Log.w(TAG, "All probes timed out. Falling back to primary stable route.")
-                        val fallbackJson = XrayConfigBuilder.buildConfig(
-                            vlessConfig = fallback,
-                            socksPort = SOCKS_PORT,
-                            httpPort = HTTP_PORT,
-                            bypassIran = bypassIran
-                        )
-                        stopXrayEngine()
-                        startXrayEngine(fallbackJson, assetDir.absolutePath, tunFd)
+                        // Honest failure when ALL candidates fail (even with no backup server)
+                        Log.w(TAG, "All smart probes failed. Reporting error instead of fake connected state.")
+                        engineMutex.withLock { stopXrayEngine() }
+                        try { tunInterface?.close() } catch (_: Exception) {}
+                        tunInterface = null
+                        unregisterNetworkWatcher()
+                        app.preferenceManager.vpnConnectedAtMs = 0L
+                        _vpnState.value = VpnState.Error("اتصال برقرار نشد. اینترنت خود را بررسی کنید و دوباره تلاش کنید.")
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        return@launch
                     }
                 } else {
                     // Manual Route: Connect directly to the specific inbound
@@ -251,12 +329,17 @@ class XrayVpnService : VpnService() {
                         bypassIran = bypassIran
                     )
 
-                    stopXrayEngine()
-                    startXrayEngine(xrayJson, assetDir.absolutePath, tunFd)
+                    engineMutex.withLock {
+                        stopXrayEngine()
+                        startXrayEngine(xrayJson, assetDir.absolutePath, tunFd)
+                    }
                 }
 
                 activeConfig = finalConfig
                 activeCategory = finalCategory
+                lastRawConfigString = rawConfigString
+                lastRouteKey = routeKey
+                registerNetworkWatcher()
 
                 // 4. Measure initial metrics (Ping & Real Delay)
                 val ping = LatencyTester.testTcpPing(finalConfig.host, finalConfig.port, 2500)
@@ -269,6 +352,9 @@ class XrayVpnService : VpnService() {
                 com.vpnclient.app.data.local.GeoUpdateWorker.scheduleWhenConnected(this@XrayVpnService)
                 Log.i(TAG, "VPN Connected: ${details.protocol} | Ping: ${ping}ms | RealDelay: ${realDelay}ms")
 
+            } catch (ce: CancellationException) {
+                Log.d(TAG, "startTunnel job cancelled")
+                throw ce
             } catch (e: Exception) {
                 val msg = e.localizedMessage ?: e.message ?: "خطا در اتصال به هسته VPN"
                 Log.e(TAG, "Error starting tunnel", e)
@@ -277,10 +363,13 @@ class XrayVpnService : VpnService() {
                     tunInterface?.close()
                 } catch (ignored: Exception) {}
                 tunInterface = null
-                stopXrayEngine()
+                unregisterNetworkWatcher()
+                engineMutex.withLock { stopXrayEngine() }
+                (application as VpnApplication).preferenceManager.vpnConnectedAtMs = 0L
 
                 _vpnState.value = VpnState.Error(msg)
                 stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
             }
         }
     }
@@ -363,8 +452,66 @@ class XrayVpnService : VpnService() {
         }
     }
 
+    private fun registerNetworkWatcher() {
+        if (networkCallback != null) return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    val handle = network.networkHandle
+                    if (lastNetworkHandle == null) {
+                        lastNetworkHandle = handle
+                        return
+                    }
+                    if (handle == lastNetworkHandle) return
+                    lastNetworkHandle = handle
+
+                    // Physical network switched (e.g., Irancell IPv6 -> Home Wi-Fi IPv4)
+                    networkChangeJob?.cancel()
+                    networkChangeJob = serviceScope.launch {
+                        kotlinx.coroutines.delay(1500L)
+                        if (_vpnState.value is VpnState.Connected) {
+                            val probe = RealDelayProbe.testRealDelayStable(
+                                httpPort = HTTP_PORT,
+                                timeoutMs = 2000L,
+                                attempts = 2
+                            )
+                            if (!probe.isHealthy) {
+                                val cfg = lastRawConfigString ?: return@launch
+                                Log.i(TAG, "Network changed & both probes failed (e.g. IPv6->IPv4). Auto-reconnecting smartly...")
+                                updateNotification("تغییر شبکه — در حال اتصال مجدد هوشمند...")
+                                startTunnel(cfg, RouteCategory.SMART.key)
+                            }
+                        }
+                    }
+                }
+            }
+            cm.registerNetworkCallback(req, cb)
+            networkCallback = cb
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register network callback: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetworkWatcher() {
+        networkChangeJob?.cancel()
+        networkChangeJob = null
+        val cb = networkCallback ?: return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {}
+        networkCallback = null
+        lastNetworkHandle = null
+    }
+
     private fun stopTunnel() {
         connectJob?.cancel()
+        unregisterNetworkWatcher()
         stopXrayEngine()
 
         try {
@@ -375,6 +522,9 @@ class XrayVpnService : VpnService() {
         tunInterface = null
         activeConfig = null
         activeCategory = null
+        lastRawConfigString = null
+        lastRouteKey = null
+        (application as VpnApplication).preferenceManager.vpnConnectedAtMs = 0L
 
         _vpnState.value = VpnState.Disconnected
         stopForeground(STOP_FOREGROUND_REMOVE)

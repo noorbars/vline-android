@@ -47,5 +47,12 @@ data class DashboardUiState(
     val downloadedApkFile: File? = null,
     val isDarkTheme: Boolean = true,
     val refCode: String? = null,
-    val hasUpdateBanner: Boolean = false
+    val hasUpdateBanner: Boolean = false,
+    val canClaimTrial: Boolean = false,
+    val isClaimingTrial: Boolean = false,
+    val isAnnouncementsSheetVisible: Boolean = false,
+    val isLoadingAnnouncements: Boolean = false,
+    val announcements: List<com.vpnclient.app.data.api.models.AnnouncementDto> = emptyList(),
+    val announcementsError: String? = null,
+    val hasUnreadAnnouncements: Boolean = false
 )

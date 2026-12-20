@@ -54,17 +54,18 @@ import com.vpnclient.app.ui.components.PersianDigits
 import com.vpnclient.app.ui.theme.AccentGreen
 import com.vpnclient.app.ui.theme.AccentRed
 import com.vpnclient.app.ui.theme.BorderPurple
-import com.vpnclient.app.ui.theme.CardBorder
 import com.vpnclient.app.ui.theme.PrimaryBlue
 import com.vpnclient.app.ui.theme.PrimaryIndigo
+import com.vpnclient.app.ui.theme.SurfaceCardBorder as CardBorder
 import com.vpnclient.app.ui.theme.SurfaceCardPurple
-import com.vpnclient.app.ui.theme.SurfaceDark
+import com.vpnclient.app.ui.theme.TextDarkMuted as TextMuted
 import com.vpnclient.app.ui.theme.TextDarkPrimary
+import com.vpnclient.app.ui.theme.TextDarkPrimary as TextPrimary
 import com.vpnclient.app.ui.theme.TextDarkSecondary
-import com.vpnclient.app.ui.theme.TextMuted
-import com.vpnclient.app.ui.theme.TextPrimary
-import com.vpnclient.app.ui.theme.TextSecondary
+import com.vpnclient.app.ui.theme.TextDarkSecondary as TextSecondary
 import java.io.File
+
+private val SurfaceDark = Color.White
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

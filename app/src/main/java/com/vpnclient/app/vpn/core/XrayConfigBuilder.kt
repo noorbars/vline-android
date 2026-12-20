@@ -268,9 +268,10 @@ object XrayConfigBuilder {
                 if (config.type.equals("ws", ignoreCase = true)) {
                     val ws = JsonObject().apply {
                         addProperty("path", config.path.ifBlank { "/" })
-                        if (config.sni.isNotBlank()) {
+                        val wsHost = config.hostHeader.ifBlank { config.sni }
+                        if (wsHost.isNotBlank()) {
                             val headers = JsonObject().apply {
-                                addProperty("Host", config.sni)
+                                addProperty("Host", wsHost)
                             }
                             add("headers", headers)
                         }

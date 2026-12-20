@@ -90,7 +90,12 @@ class DashboardViewModel(
         } catch (_: Exception) {}
     }
 
+    private var lastSyncMs: Long = 0L
+
     fun syncApp(bypassCache: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!bypassCache && now - lastSyncMs < 20_000L) return
+        lastSyncMs = now
         viewModelScope.launch {
             try {
                 val api = com.vpnclient.app.data.api.ApiClient.getService(preferenceManager)
@@ -117,12 +122,117 @@ class DashboardViewModel(
                         preferenceManager.refCode = data?.refCode
                         _uiState.update { it.copy(refCode = data?.refCode) }
                     }
+                    val latestAnnId = data?.latestAnnouncementId ?: 0
+                    val hasUnread = latestAnnId > preferenceManager.lastSeenAnnouncementId
+                    _uiState.update {
+                        it.copy(
+                            canClaimTrial = data?.canClaimTrial == true,
+                            hasUnreadAnnouncements = hasUnread
+                        )
+                    }
                     if (bypassCache) {
                         showToast("اطلاعات و سرورها بروزرسانی شد")
                     }
                 }
             } catch (_: Exception) {
                 if (bypassCache) showToast("خطا در ارتباط با سرور")
+            }
+        }
+    }
+
+    private fun getHashedDeviceId(context: Context): String {
+        val rawId = android.provider.Settings.Secure.getString(
+            context.contentResolver,
+            android.provider.Settings.Secure.ANDROID_ID
+        ) ?: "unknown_device"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("vline_trial_salt_v1:$rawId".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun claimFreeTrial(context: Context) {
+        if (_uiState.value.isClaimingTrial) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isClaimingTrial = true) }
+            try {
+                val api = com.vpnclient.app.data.api.ApiClient.getService(preferenceManager)
+                val username = authRepository.getCachedUsername()
+                val deviceId = getHashedDeviceId(context)
+                val res = api.claimTrial(
+                    com.vpnclient.app.data.api.models.TrialClaimRequest(
+                        username = username,
+                        deviceId = deviceId
+                    )
+                )
+                val body = res.body()
+                if (res.isSuccessful && body?.success == true) {
+                    val subUrl = body.data?.subUrl
+                    if (!subUrl.isNullOrBlank()) {
+                        preferenceManager.subUrl = subUrl
+                    }
+                    _uiState.update { it.copy(canClaimTrial = false, isClaimingTrial = false) }
+                    showToast(body.message ?: "تست رایگان ۱ روزه (۱ گیگ) با موفقیت فعال شد!")
+                    forceSync()
+                } else {
+                    val errMsg = body?.error ?: try {
+                        val errJson = res.errorBody()?.string()
+                        org.json.JSONObject(errJson ?: "{}").optString("error").takeIf { it.isNotBlank() }
+                    } catch (_: Exception) { null } ?: "خطا در فعال‌سازی تست رایگان"
+                    _uiState.update { it.copy(isClaimingTrial = false) }
+                    showToast(errMsg)
+                }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isClaimingTrial = false) }
+                showToast("خطا در ارتباط با سرور. لطفاً دوباره تلاش کنید.")
+            }
+        }
+    }
+
+    fun openAnnouncementsSheet() {
+        _uiState.update { it.copy(isAnnouncementsSheetVisible = true) }
+        loadAnnouncements()
+    }
+
+    fun dismissAnnouncementsSheet() {
+        _uiState.update { it.copy(isAnnouncementsSheetVisible = false) }
+    }
+
+    fun loadAnnouncements() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingAnnouncements = true, announcementsError = null) }
+            try {
+                val api = com.vpnclient.app.data.api.ApiClient.getService(preferenceManager)
+                val res = api.getAnnouncements()
+                val body = res.body()
+                if (res.isSuccessful && body?.success == true) {
+                    val list = body.data?.announcements ?: emptyList()
+                    val latestId = body.data?.latestId ?: (list.firstOrNull()?.id ?: 0)
+                    if (latestId > preferenceManager.lastSeenAnnouncementId) {
+                        preferenceManager.lastSeenAnnouncementId = latestId
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isLoadingAnnouncements = false,
+                            announcements = list,
+                            announcementsError = null,
+                            hasUnreadAnnouncements = false
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingAnnouncements = false,
+                            announcementsError = body?.error ?: "خطا در دریافت اطلاعیه‌ها"
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingAnnouncements = false,
+                        announcementsError = "خطا در ارتباط با سرور. لطفاً دوباره تلاش کنید."
+                    )
+                }
             }
         }
     }
@@ -152,11 +262,22 @@ class DashboardViewModel(
         }
         val config = subscriptionRepository.getCachedConfig()
         if (!config.isNullOrBlank()) {
+            val targetConfig = if (backup != null) {
+                val filteredLines = config.lines().filter { line ->
+                    val trimmed = line.trim()
+                    if (!trimmed.startsWith("vless://", ignoreCase = true)) return@filter false
+                    val lower = trimmed.lowercase()
+                    lower.contains(backup.countryName.lowercase()) || lower.contains(backup.id.lowercase())
+                }
+                if (filteredLines.isNotEmpty()) filteredLines.joinToString("\n") else config
+            } else {
+                config
+            }
             val vpnIntent = android.net.VpnService.prepare(context)
             if (vpnIntent != null) {
                 onPermissionRequired()
             } else {
-                XrayVpnService.start(context, config, _uiState.value.selectedRoute.key)
+                XrayVpnService.start(context, targetConfig, _uiState.value.selectedRoute.key)
             }
         }
     }
